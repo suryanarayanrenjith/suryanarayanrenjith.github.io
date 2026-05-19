@@ -611,53 +611,49 @@ function isDesktop() {
                                             zenith approach &middot; arcade
                                         </span>
                                         <span class="game-preview-controls" aria-hidden="true">
-                                            <span class="game-preview-pip"></span>
-                                            <span class="game-preview-pip"></span>
-                                            <span class="game-preview-pip"></span>
+                                            <button type="button" class="game-preview-btn" tabindex="-1" aria-label="Minimize">
+                                                <svg viewBox="0 0 12 12" width="12" height="12"><line x1="2" y1="9" x2="10" y2="9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+                                            </button>
+                                            <button type="button" class="game-preview-btn" tabindex="-1" aria-label="Maximize">
+                                                <svg viewBox="0 0 12 12" width="12" height="12"><rect x="2.5" y="2.5" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
+                                            </button>
+                                            <button type="button" class="game-preview-btn game-preview-btn--close" tabindex="-1" aria-label="Close">
+                                                <svg viewBox="0 0 12 12" width="12" height="12"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+                                            </button>
                                         </span>
                                     </div>
-                                    <div class="game-preview-body">
-                                        <div class="game-preview-stage">
-                                            <span class="game-preview-star" style="--gx: 12%; --gy: 18%; --gd: 0s;"></span>
-                                            <span class="game-preview-star" style="--gx: 30%; --gy: 52%; --gd: .6s;"></span>
-                                            <span class="game-preview-star" style="--gx: 58%; --gy: 22%; --gd: 1.1s;"></span>
-                                            <span class="game-preview-star" style="--gx: 78%; --gy: 70%; --gd: .3s;"></span>
-                                            <span class="game-preview-star" style="--gx: 88%; --gy: 30%; --gd: .9s;"></span>
-                                            <span class="game-preview-asteroid game-preview-asteroid--a"></span>
-                                            <span class="game-preview-asteroid game-preview-asteroid--b"></span>
-                                            <span class="game-preview-asteroid game-preview-asteroid--c"></span>
-                                            <span class="game-preview-bullet game-preview-bullet--a"></span>
-                                            <span class="game-preview-bullet game-preview-bullet--b"></span>
-                                            <span class="game-preview-ship" aria-hidden="true">
-                                                <svg viewBox="-22 -28 44 56" width="38" height="48">
-                                                    <polygon points="0,-22 -18,16 -6,8 0,12 6,8 18,16" fill="#fff" stroke="#dcdcdc" stroke-width="1" stroke-linejoin="round"/>
-                                                    <circle cx="0" cy="-5" r="3" fill="#0a0a0a"/>
-                                                    <polygon points="-4,16 0,24 4,16" fill="rgba(255,255,255,0.85)"/>
-                                                </svg>
-                                            </span>
-                                            <span class="game-preview-hud">
-                                                <span class="game-preview-hud-label">SCORE</span>
-                                                <span class="game-preview-hud-value">02,840</span>
-                                            </span>
-                                            <span class="game-preview-hud game-preview-hud--right">
-                                                <span class="game-preview-hud-label">RANK</span>
-                                                <span class="game-preview-hud-value">A</span>
-                                            </span>
-                                            <span class="game-preview-scanline" aria-hidden="true"></span>
-                                        </div>
-                                        <div class="game-preview-meta">
-                                            <span class="game-preview-meta-item"><i class="fa-solid fa-gauge-high" aria-hidden="true"></i> 60 fps</span>
-                                            <span class="game-preview-meta-item"><i class="fa-solid fa-mobile-screen" aria-hidden="true"></i> Touch &amp; mouse</span>
-                                            <span class="game-preview-meta-item"><i class="fa-solid fa-music" aria-hidden="true"></i> Original score</span>
-                                        </div>
+                                    <div class="game-preview-stage">
+                                        <span class="game-preview-star" style="--gx: 12%; --gy: 18%; --gd: 0s;"></span>
+                                        <span class="game-preview-star" style="--gx: 30%; --gy: 52%; --gd: .6s;"></span>
+                                        <span class="game-preview-star" style="--gx: 58%; --gy: 22%; --gd: 1.1s;"></span>
+                                        <span class="game-preview-star" style="--gx: 78%; --gy: 70%; --gd: .3s;"></span>
+                                        <span class="game-preview-star" style="--gx: 88%; --gy: 30%; --gd: .9s;"></span>
+                                        <span class="game-preview-asteroid game-preview-asteroid--a"></span>
+                                        <span class="game-preview-asteroid game-preview-asteroid--b"></span>
+                                        <span class="game-preview-asteroid game-preview-asteroid--c"></span>
+                                        <span class="game-preview-bullet game-preview-bullet--a"></span>
+                                        <span class="game-preview-bullet game-preview-bullet--b"></span>
+                                        <span class="game-preview-ship" aria-hidden="true">
+                                            <svg viewBox="-22 -28 44 56" width="38" height="48">
+                                                <polygon points="0,-22 -18,16 -6,8 0,12 6,8 18,16" fill="#fff" stroke="#dcdcdc" stroke-width="1" stroke-linejoin="round"/>
+                                                <circle cx="0" cy="-5" r="3" fill="#0a0a0a"/>
+                                                <polygon points="-4,16 0,24 4,16" fill="rgba(255,255,255,0.85)"/>
+                                            </svg>
+                                        </span>
+                                        <span class="game-preview-hud">
+                                            <span class="game-preview-hud-label">SCORE</span>
+                                            <span class="game-preview-hud-value">02,840</span>
+                                        </span>
+                                        <span class="game-preview-hud game-preview-hud--right">
+                                            <span class="game-preview-hud-label">RANK</span>
+                                            <span class="game-preview-hud-value">A</span>
+                                        </span>
+                                        <span class="game-preview-scanline" aria-hidden="true"></span>
                                     </div>
                                 </div>
-                                <p>Zenith Approach &mdash; a monochrome arcade shooter built in vanilla canvas.</p>
+                                <p>Zenith Approach &mdash; a monochrome arcade shooter in vanilla canvas.</p>
                                 <p class="game-info-sub">
-                                    Survive the asteroid stream as long as you can. Adaptive difficulty reads your rhythm,
-                                    a <code>focus</code> tap slows time, and the <code>blast</code> button clears the field.
-                                    On desktop use <span class="shortcut-key inline">Mouse</span> or <span class="shortcut-key inline">WASD</span>;
-                                    on touch, drag the ship and tap the on-screen controls. Pause any time with <span class="shortcut-key inline">Esc</span>.
+                                    Survive the asteroid stream. <code>focus</code> slows time, <code>blast</code> clears the field, and the director adapts to your rhythm.
                                 </p>
                                 <a class="action-button" href="/Game/" target="_blank" rel="noopener" id="launchGame">
                                     <i class="fa-solid fa-rocket" aria-hidden="true"></i> Launch Game

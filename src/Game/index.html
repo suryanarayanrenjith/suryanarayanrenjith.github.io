@@ -1192,29 +1192,23 @@ function createEnemy(forceType, forceX, forceY) {
     if (shootInterval > 0) shootInterval *= 0.82;
   }
 
+  // Silhouette generation — more vertices + angular jitter + occasional
+  // spikes give asteroids a craggier, more interesting outline without
+  // adding any extra draw work per frame. Shooters keep their clean
+  // four-point star.
   const pts = [];
-  const n = type === ET.SHOOTER ? 4 : (6 + (Math.random() * 4) | 0);
+  const n = type === ET.SHOOTER ? 4 : (9 + ((Math.random() * 4) | 0));
   for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2;
-    const r = sz * (type === ET.SHOOTER ? (i % 2 === 0 ? 1 : 0.5) : (0.7 + Math.random() * 0.3));
-    pts.push({ x: Math.cos(a) * r, y: Math.sin(a) * r });
-  }
-  // Surface features baked once at spawn time so the asteroid has a
-  // consistent texture as it rotates — craters + highlights stay
-  // attached to the rotating body. Shooters get a clean silhouette.
-  const surface = [];
-  if (type !== ET.SHOOTER) {
-    const featureCount = type === ET.TANK ? 3 + ((Math.random() * 3) | 0) : 2 + ((Math.random() * 3) | 0);
-    for (let i = 0; i < featureCount; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const d = Math.random() * sz * 0.55;
-      surface.push({
-        x: Math.cos(a) * d,
-        y: Math.sin(a) * d,
-        r: sz * (0.09 + Math.random() * 0.16),
-        shade: 0.30 + Math.random() * 0.25,
-      });
+    const a = (i / n) * Math.PI * 2 + (type === ET.SHOOTER ? 0 : (Math.random() - 0.5) * 0.18);
+    let r;
+    if (type === ET.SHOOTER) {
+      r = sz * (i % 2 === 0 ? 1 : 0.5);
+    } else {
+      const base = 0.68 + Math.random() * 0.34;
+      const spike = Math.random() < 0.18 ? 0.16 : 0;
+      r = sz * (base + spike);
     }
+    pts.push({ x: Math.cos(a) * r, y: Math.sin(a) * r });
   }
 
   const x = forceX !== undefined
@@ -1225,7 +1219,7 @@ function createEnemy(forceType, forceX, forceY) {
     x, y, sz, spd, angle: 0, rot, pts, hp, maxHp: hp,
     flash: 0, active: true, drift, type,
     shootTimer: shootInterval, shootInterval,
-    nearMissed: false, elite, surface,
+    nearMissed: false, elite,
   });
 }
 
@@ -1291,19 +1285,15 @@ function drawShip() {
   const { x, y, w, h, invuln, bank, thrustNorm } = ship;
   if (invuln > 0 && Math.floor(invuln / 80) % 2 === 0) return; // blink
 
-  // Banked, tapering motion trail. Each sample fades + grows with thrust;
-  // we rotate each sample by the bank captured at that frame so curves
-  // read as swept arcs instead of a column of identical squares.
+  // Tapering motion trail. Newest samples are brightest + slightly larger
+  // when thrusting. No per-sample rotation — keeps the read clean and
+  // reinforces the "rigid spaceship" feel rather than a fluid streak.
   for (let i = ship.trail.length - 1; i >= 0; i--) {
     const t = ship.trail[i];
     const a = i / ship.trail.length;
-    const sz = 1.5 + a * (1.4 + thrustNorm * 2.6);
-    ctx.save();
-    ctx.translate(t.x, t.y);
-    if (t.b) ctx.rotate(t.b * 0.7);
-    ctx.fillStyle = `rgba(255,255,255,${a * (0.18 + thrustNorm * 0.45)})`;
-    ctx.fillRect(-sz * 0.5, -sz * 0.5, sz, sz);
-    ctx.restore();
+    const sz = 1.5 + a * (1.2 + thrustNorm * 1.8);
+    ctx.fillStyle = `rgba(255,255,255,${a * (0.18 + thrustNorm * 0.35)})`;
+    ctx.fillRect(t.x - sz * 0.5, t.y - sz * 0.5, sz, sz);
   }
 
   ctx.save();
@@ -2081,20 +2071,21 @@ function loop(ts) {
   }
 
   // ---------------------------------------------------------------
-  // Ship physics — velocity-based, distance-aware steering.
+  // Ship physics — steering / desired-velocity seek.
   //
-  // Instead of lerping the position directly to the input point (which
-  // makes mobile taps feel like teleports), we accelerate a velocity
-  // vector toward the target, damp it every frame, and clamp top speed.
-  // The ship overshoots slightly, glides into place, and visibly banks
-  // in the direction of travel — same model for mouse, touch, and WASD.
+  // Each frame we compute the velocity the ship *wants* (toward the
+  // target, scaled down as it gets close so it doesn't overshoot),
+  // then steer current velocity toward that desired vector with a firm,
+  // critically-damped response. No spring oscillation, no jelly bounce.
+  // Direction-to-target also drives the visual bank so the ship visibly
+  // commits to a turn before its momentum has actually caught up.
   // ---------------------------------------------------------------
   if (hasInput) {
     ship.targetX = inputX;
     ship.targetY = inputY;
   }
 
-  const kSpd = 0.55 * simDt;
+  const kSpd = 0.6 * simDt;
   if (keys['ArrowLeft']  || keys['KeyA']) ship.targetX -= kSpd;
   if (keys['ArrowRight'] || keys['KeyD']) ship.targetX += kSpd;
   if (keys['ArrowUp']    || keys['KeyW']) ship.targetY -= kSpd;
@@ -2107,20 +2098,25 @@ function loop(ts) {
   const sdy = ship.targetY - ship.y;
   const sdist = Math.hypot(sdx, sdy);
 
+  // Desired velocity ramps down as we approach the target — this is the
+  // arrival behavior that kills overshoot without any damping spring.
+  let desiredVx = 0, desiredVy = 0;
   if (sdist > 0.5) {
-    // Distance-aware acceleration: long jumps build velocity quickly,
-    // approaches taper off so the ship doesn't slingshot past the target.
-    const reach = Math.min(sdist / 70, 1);
-    const accel = 0.022 * reach * simDt;
-    ship.vx += (sdx / sdist) * accel;
-    ship.vy += (sdy / sdist) * accel;
+    const arrivalRadius = 90;
+    const slow = Math.min(sdist / arrivalRadius, 1);
+    const desiredSpeed = MAX_SHIP_SPEED * slow;
+    desiredVx = (sdx / sdist) * desiredSpeed;
+    desiredVy = (sdy / sdist) * desiredSpeed;
   }
 
-  // Velocity damping — frame-rate independent (per-16ms unit).
-  const damp = Math.pow(0.86, simDt / 16);
-  ship.vx *= damp;
-  ship.vy *= damp;
+  // Steer current velocity toward desired velocity. Higher steer factor =
+  // more responsive / less floaty. 0.32 per 16ms feels like a real
+  // small craft — committed turns, no rubber-banding.
+  const steer = 1 - Math.pow(0.32, simDt / 16);
+  ship.vx += (desiredVx - ship.vx) * steer;
+  ship.vy += (desiredVy - ship.vy) * steer;
 
+  // Hard speed clamp as a safety net.
   const sspeed = Math.hypot(ship.vx, ship.vy);
   if (sspeed > MAX_SHIP_SPEED) {
     ship.vx *= MAX_SHIP_SPEED / sspeed;
@@ -2137,16 +2133,25 @@ function loop(ts) {
   if (ship.y < ship.h + 30) { ship.y = ship.h + 30; if (ship.vy < 0) ship.vy = 0; }
   else if (ship.y > H - ship.h - 10) { ship.y = H - ship.h - 10; if (ship.vy > 0) ship.vy = 0; }
 
-  // Smooth the visual bank + thrust signals so they don't twitch when
-  // velocity flips sign frame-to-frame near the target.
-  const bankTarget = Math.max(-0.34, Math.min(0.34, ship.vx * 0.20));
-  ship.bank += (bankTarget - ship.bank) * Math.min(1, simDt * 0.012);
-  const thrustTarget = Math.min(1, sspeed / MAX_SHIP_SPEED);
-  ship.thrustNorm += (thrustTarget - ship.thrustNorm) * Math.min(1, simDt * 0.015);
+  // Visual bank: aim toward the *direction* the player just asked for
+  // (not raw velocity) so the ship commits to a tilt the moment input
+  // points elsewhere — that's the "real spaceship" snap. We blend
+  // with current vx for a touch of physical authority. The response
+  // is fast (steer factor 0.22 / 16ms ≈ ~75 % per frame) but smoothed
+  // so it doesn't twitch on tiny mouse jitters.
+  const intentX = sdist > 4 ? (sdx / sdist) : 0;
+  const bankTarget = Math.max(-0.36, Math.min(0.36, intentX * 0.30 + ship.vx * 0.06));
+  const bankSteer = 1 - Math.pow(0.22, simDt / 16);
+  ship.bank += (bankTarget - ship.bank) * bankSteer;
+  // Snap tiny residuals to zero so the ship sits level when idle.
+  if (sdist < 1 && Math.abs(ship.bank) < 0.01) ship.bank = 0;
 
-  // Trail samples carry the bank so afterimages tilt with the ship.
-  ship.trail.push({ x: ship.x, y: ship.y + ship.h * 0.5, b: ship.bank });
-  if (ship.trail.length > 16) ship.trail.shift();
+  const thrustTarget = Math.min(1, sspeed / MAX_SHIP_SPEED);
+  ship.thrustNorm += (thrustTarget - ship.thrustNorm) * Math.min(1, simDt * 0.020);
+
+  // Compact trail — fewer samples, no rotation per-sample. Cleaner read.
+  ship.trail.push({ x: ship.x, y: ship.y + ship.h * 0.5 });
+  if (ship.trail.length > 10) ship.trail.shift();
 
   if (ship.invuln > 0) ship.invuln -= simDt;
 
@@ -2263,111 +2268,43 @@ function loop(ts) {
       continue;
     }
 
-    // Elite outer glow — drawn in screen space behind the rotated body
-    // so it doesn't twirl with the asteroid.
-    if (e.elite) {
-      const glowR = e.sz + 14;
-      const glowGrad = ctx.createRadialGradient(e.x, e.y, e.sz * 0.8, e.x, e.y, glowR);
-      glowGrad.addColorStop(0, `rgba(255,255,255,${0.16 + Math.sin(ts * 0.01) * 0.06})`);
-      glowGrad.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.fillStyle = glowGrad;
-      ctx.beginPath();
-      ctx.arc(e.x, e.y, glowR, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
     ctx.save();
     ctx.translate(e.x, e.y);
     ctx.rotate(e.angle);
-
-    // Body path — reused for fill, stroke, and crater clipping.
     ctx.beginPath();
     for (let j = 0; j < e.pts.length; j++) {
       j === 0 ? ctx.moveTo(e.pts[j].x, e.pts[j].y) : ctx.lineTo(e.pts[j].x, e.pts[j].y);
     }
     ctx.closePath();
 
-    // Directional radial gradient — light from upper-left. Highlight is
-    // off-center so the rock reads as a 3D sphere instead of a flat disc.
-    const lx = -e.sz * 0.40, ly = -e.sz * 0.40;
-    const gr = ctx.createRadialGradient(lx, ly, 0, 0, 0, e.sz * 1.25);
+    // Directional radial gradient — light from upper-left. Keeps the
+    // silhouette reading as a 3D rock without per-frame crater work.
+    const gr = ctx.createRadialGradient(-e.sz * 0.4, -e.sz * 0.4, 0, 0, 0, e.sz * 1.15);
     if (e.type === ET.TANK) {
-      gr.addColorStop(0, '#9a9a9a'); gr.addColorStop(0.35, '#555'); gr.addColorStop(1, '#0c0c0c');
+      gr.addColorStop(0, '#8a8a8a'); gr.addColorStop(1, '#1a1a1a');
     } else if (e.type === ET.SHOOTER) {
-      gr.addColorStop(0, '#b0b0b0'); gr.addColorStop(0.45, '#5a5a5a'); gr.addColorStop(1, '#1a1a1a');
+      gr.addColorStop(0, '#9b9b9b'); gr.addColorStop(1, '#222');
     } else if (e.type === ET.SPEEDER) {
-      gr.addColorStop(0, '#c8c8c8'); gr.addColorStop(0.5, '#6e6e6e'); gr.addColorStop(1, '#1e1e1e');
+      gr.addColorStop(0, '#b0b0b0'); gr.addColorStop(1, '#2a2a2a');
     } else {
-      gr.addColorStop(0, '#a8a8a8'); gr.addColorStop(0.45, '#5a5a5a'); gr.addColorStop(1, '#161616');
+      gr.addColorStop(0, '#8e8e8e'); gr.addColorStop(1, '#141414');
     }
     ctx.fillStyle = gr;
     ctx.fill();
 
-    // Surface craters/highlights — clipped to body, lit consistently with
-    // the gradient direction (dark to the bottom-right, bright to upper-left).
-    if (e.surface && e.surface.length > 0) {
-      ctx.save();
-      ctx.beginPath();
-      for (let j = 0; j < e.pts.length; j++) {
-        j === 0 ? ctx.moveTo(e.pts[j].x, e.pts[j].y) : ctx.lineTo(e.pts[j].x, e.pts[j].y);
-      }
-      ctx.closePath();
-      ctx.clip();
-      for (let k = 0; k < e.surface.length; k++) {
-        const c = e.surface[k];
-        ctx.beginPath();
-        ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(0,0,0,${c.shade})`;
-        ctx.fill();
-        // Highlight rim on the upper-left of each crater for depth.
-        ctx.beginPath();
-        ctx.arc(c.x - c.r * 0.30, c.y - c.r * 0.30, c.r * 0.45, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(255,255,255,0.18)';
-        ctx.fill();
-      }
-      ctx.restore();
-    }
-
-    // Rim light — small bright crescent on the lit side.
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    const rimGrad = ctx.createRadialGradient(lx, ly, 0, lx, ly, e.sz * 0.65);
-    rimGrad.addColorStop(0, 'rgba(255,255,255,0.18)');
-    rimGrad.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.beginPath();
-    for (let j = 0; j < e.pts.length; j++) {
-      j === 0 ? ctx.moveTo(e.pts[j].x, e.pts[j].y) : ctx.lineTo(e.pts[j].x, e.pts[j].y);
-    }
-    ctx.closePath();
-    ctx.fillStyle = rimGrad;
-    ctx.fill();
-    ctx.restore();
-
-    // Outline — re-stroke the body path (it's still the current path).
-    ctx.beginPath();
-    for (let j = 0; j < e.pts.length; j++) {
-      j === 0 ? ctx.moveTo(e.pts[j].x, e.pts[j].y) : ctx.lineTo(e.pts[j].x, e.pts[j].y);
-    }
-    ctx.closePath();
-    let sCol = 'rgba(255,255,255,0.30)', sW = 1;
+    let sCol = 'rgba(255,255,255,0.32)', sW = 1;
     if (e.flash > 0) { sCol = `rgba(255,255,255,${e.flash})`; sW = 2; }
-    else if (e.type === ET.SHOOTER) { sCol = 'rgba(255,255,255,0.62)'; sW = 1.5; }
+    else if (e.type === ET.SHOOTER) { sCol = 'rgba(255,255,255,0.6)'; sW = 1.5; }
     else if (e.type === ET.TANK) { sW = 2; sCol = 'rgba(255,255,255,0.42)'; }
     ctx.strokeStyle = sCol; ctx.lineWidth = sW; ctx.stroke();
 
     if (e.type === ET.SHOOTER) {
-      // Pulsing eye with bright core + thin halo ring.
-      const eyePulse = 0.4 + Math.sin(ts * 0.005) * 0.3;
-      const eyeR = 2.5 + Math.sin(ts * 0.006) * 0.6;
-      ctx.fillStyle = `rgba(255,255,255,${eyePulse})`;
-      ctx.beginPath(); ctx.arc(0, 0, eyeR, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = `rgba(255,255,255,${0.55 + Math.sin(ts * 0.008) * 0.25})`;
-      ctx.lineWidth = 0.8;
-      ctx.beginPath(); ctx.arc(0, 0, eyeR + 2.5, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = `rgba(255,255,255,${0.4 + Math.sin(ts * 0.005) * 0.3})`;
+      ctx.beginPath(); ctx.arc(0, 0, 2.5, 0, Math.PI * 2); ctx.fill();
     }
 
     if (e.maxHp > 1) {
-      ctx.fillStyle = 'rgba(60,60,60,0.85)';
+      ctx.fillStyle = '#333';
       ctx.fillRect(-e.sz * 0.4, e.sz + 4, e.sz * 0.8, 2);
       ctx.fillStyle = '#fff';
       ctx.fillRect(-e.sz * 0.4, e.sz + 4, e.sz * 0.8 * (e.hp / e.maxHp), 2);
@@ -2375,7 +2312,7 @@ function loop(ts) {
 
     ctx.restore();
     if (e.elite) {
-      ctx.strokeStyle = `rgba(255,255,255,${0.55 + Math.sin(ts * 0.01) * 0.3})`;
+      ctx.strokeStyle = `rgba(255,255,255,${0.5 + Math.sin(ts * 0.01) * 0.3})`;
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.arc(e.x, e.y, e.sz + 4, 0, Math.PI * 2);
