@@ -86,6 +86,13 @@
 
 <canvas id="c"></canvas>
 
+<!-- Background music — loops while the player is in a live run. Hidden, no
+     controls. `playsinline` keeps it inline on iOS instead of triggering the
+     native fullscreen player. Source path resolves to the build's /assets/. -->
+<audio id="bgm" preload="auto" loop playsinline aria-hidden="true">
+  <source src="/assets/Zenith_Approach.mp3" type="audio/mpeg">
+</audio>
+
 <div id="hud" style="display:none">
   <div class="col">
     <div>Score <span id="hScore">0</span></div>
@@ -739,6 +746,67 @@ function updateHUD() {
 const startScreen = document.getElementById('startScreen');
 const overScreen  = document.getElementById('overScreen');
 
+// ===================================================================
+// BACKGROUND MUSIC — Zenith Approach
+// ===================================================================
+// Independent of the Web Audio API (which still drives all SFX).
+// `playBgm()` is invoked from inside startGame(), which itself is called
+// SYNCHRONOUSLY from the Launch/Retry click handler — that user gesture
+// satisfies the browser autoplay policy, so `bgm.play()` resolves cleanly
+// in every modern browser that supports MP3 decoding.
+//
+// Fallback: any `error` on the element OR a rejected play() Promise flips
+// `bgmAvailable` to false, after which every BGM call is a silent no-op.
+// The game continues to play with SFX only. No UI surface for the music
+// state — the player never sees a music control, never has to interact.
+const bgm = document.getElementById('bgm');
+const BGM_TARGET_VOL = 0.5;
+let bgmAvailable = !!bgm;
+let bgmFadeRaf = 0;
+
+if (bgm) {
+  bgm.volume = 0;
+  bgm.addEventListener('error', () => { bgmAvailable = false; });
+}
+
+function fadeBgmTo(target, duration) {
+  cancelAnimationFrame(bgmFadeRaf);
+  if (!bgmAvailable || !bgm) return;
+  const start = bgm.volume;
+  const t0 = performance.now();
+  function step(now) {
+    const t = Math.min((now - t0) / duration, 1);
+    try { bgm.volume = Math.max(0, Math.min(1, start + (target - start) * t)); }
+    catch (_) { bgmAvailable = false; return; }
+    if (t < 1) {
+      bgmFadeRaf = requestAnimationFrame(step);
+    } else if (target === 0) {
+      try { bgm.pause(); } catch (_) {}
+    }
+  }
+  bgmFadeRaf = requestAnimationFrame(step);
+}
+
+function playBgm() {
+  if (!bgmAvailable || !bgm) return;
+  // Restart from the top on every new run — arcade convention.
+  try { bgm.currentTime = 0; } catch (_) {}
+  try { bgm.volume = 0; } catch (_) {}
+  let p;
+  try { p = bgm.play(); } catch (_) { bgmAvailable = false; return; }
+  if (p && typeof p.then === 'function') {
+    p.then(() => fadeBgmTo(BGM_TARGET_VOL, 700))
+     .catch(() => { bgmAvailable = false; });
+  } else {
+    fadeBgmTo(BGM_TARGET_VOL, 700);
+  }
+}
+
+function stopBgm() {
+  if (!bgmAvailable || !bgm) return;
+  fadeBgmTo(0, 800);
+}
+
 document.getElementById('startBtn').addEventListener('click', () => { ensureAudio(); startGame(); });
 document.getElementById('retryBtn').addEventListener('click', () => { ensureAudio(); startGame(); });
 
@@ -780,11 +848,16 @@ function startGame() {
   initStars();
   updateHUD();
 
+  // Music starts inside the same synchronous click chain as the gesture,
+  // so the autoplay policy is satisfied. Failures are silent (see playBgm).
+  playBgm();
+
   setTimeout(() => { hintEl.classList.add('hide'); }, 4000);
 }
 
 function endGame() {
   gameActive = false;
+  stopBgm();
   playTone(880, 1.5, 'sine', 0.15);
   const rank = computeRank();
 
