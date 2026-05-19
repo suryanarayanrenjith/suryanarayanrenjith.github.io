@@ -16,126 +16,461 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon/favicon-32x32.png" />
   <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon/favicon-16x16.png" />
   <link rel="manifest" href="/assets/favicon/site.webmanifest" />
-  <title>Space Game</title>
+  <title>Zenith Approach</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
   <style>
-    *,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
-    html,body{
-      width:100%;height:100%;overflow:hidden;
-      background:#000;color:#fff;font-family:Arial,sans-serif;
-      touch-action:none;user-select:none;-webkit-user-select:none;
-      display:flex;justify-content:center;align-items:center;
-    }
-    canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
-
-    .overlay{
-      position:fixed;inset:0;z-index:10;
-      display:flex;flex-direction:column;justify-content:center;align-items:center;
-      background:rgba(0,0,0,.85);
-      opacity:1;transition:opacity .4s ease;
-      pointer-events:auto;
-    }
-    .overlay.hidden{opacity:0;pointer-events:none}
-
-    .overlay h1{
-      font-size:clamp(2rem,6vw,3.5rem);font-weight:700;
-      letter-spacing:3px;margin-bottom:8px;color:#fff;
-    }
-    .overlay .sub{
-      font-size:clamp(.85rem,2vw,1.1rem);color:#888;
-      margin-bottom:30px;letter-spacing:1px;
-    }
-    .overlay .score-line{
-      font-size:clamp(1rem,2.5vw,1.3rem);color:#ccc;margin-bottom:6px;
+    :root {
+      --s-bg: #000;
+      --s-fg: #fff;
+      --s-fg-secondary: rgba(255, 255, 255, 0.78);
+      --s-fg-tertiary: rgba(255, 255, 255, 0.55);
+      --s-fg-dim: rgba(255, 255, 255, 0.32);
+      --s-fg-faint: rgba(255, 255, 255, 0.14);
+      --s-border: rgba(255, 255, 255, 0.16);
+      --s-border-subtle: rgba(255, 255, 255, 0.08);
+      --s-surface: rgba(255, 255, 255, 0.04);
+      --s-glow: rgba(255, 255, 255, 0.45);
+      --s-font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, monospace;
+      --s-font-sans: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
     }
 
-    .btn{
-      margin-top:20px;padding:12px 36px;
-      font:700 clamp(.9rem,2vw,1.1rem)/1 Arial,sans-serif;
-      color:#000;background:#fff;border:2px solid transparent;
-      cursor:pointer;letter-spacing:1px;
-      transition:background .3s,color .3s,border-color .3s,transform .3s;
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+    ::-webkit-scrollbar { display: none; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--s-bg);
+      color: var(--s-fg);
+      font-family: var(--s-font-sans);
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      -webkit-tap-highlight-color: transparent;
     }
-    .btn:hover,.btn:active{
-      background:#000;color:#fff;border-color:#ccc;transform:scale(1.04);
+    canvas {
+      display: block;
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
     }
 
-    #hud{
-      position:fixed;top:0;left:0;right:0;z-index:5;
-      padding:10px 16px;
-      display:flex;justify-content:space-between;align-items:flex-start;
-      pointer-events:none;font-size:clamp(.7rem,1.8vw,.95rem);
-      color:#ccc;letter-spacing:1px;
+    /* ---------- Overlays: start screen + mission-over screen ----------
+       Glass card centered in the viewport, with hairline corner brackets,
+       a horizontal scan line, and a soft inset highlight — matches the
+       policy / 404 page chrome. */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 24px;
+      background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.92));
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      opacity: 1;
+      transition: opacity 0.4s ease;
+      pointer-events: auto;
     }
-    #hud .col{display:flex;flex-direction:column;gap:2px}
-    .lives-row{display:flex;gap:5px;margin-top:4px;min-height:8px}
-    .life-pip{width:14px;height:6px;border:1px solid #444;background:#111;transition:background .2s,border-color .2s,opacity .2s;opacity:.55}
-    .life-pip.on{background:#fff;border-color:#fff;opacity:1}
-    .blast-bar{width:clamp(80px,20vw,140px);height:3px;background:#222;margin-top:3px;overflow:hidden}
-    .blast-fill{height:100%;background:#666;transition:width .15s ease}
+    .overlay.hidden { opacity: 0; pointer-events: none; }
 
-    #mobile-hint{
-      position:fixed;bottom:clamp(10px,3vh,24px);left:50%;transform:translateX(-50%);
-      z-index:5;font-size:clamp(.6rem,1.5vw,.75rem);color:#333;
-      letter-spacing:2px;text-transform:uppercase;pointer-events:none;
-      opacity:1;transition:opacity 1s ease;
+    .overlay-card {
+      position: relative;
+      width: min(460px, 100%);
+      padding: 40px 36px 32px;
+      border: 1px solid var(--s-border);
+      border-radius: 18px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.01));
+      box-shadow:
+        0 30px 80px rgba(0, 0, 0, 0.6),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      text-align: center;
+      overflow: hidden;
     }
-    #mobile-hint.hide{opacity:0}
+    @supports (backdrop-filter: blur(20px)) {
+      .overlay-card {
+        background: rgba(8, 8, 10, 0.55);
+        backdrop-filter: blur(22px) saturate(140%);
+        -webkit-backdrop-filter: blur(22px) saturate(140%);
+      }
+    }
+    .overlay-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: -30%;
+      width: 30%;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--s-fg), transparent);
+      animation: cardScan 5.5s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+      pointer-events: none;
+    }
+    @keyframes cardScan {
+      0%   { transform: translateX(0); opacity: 0; }
+      10%  { opacity: 1; }
+      90%  { opacity: 1; }
+      100% { transform: translateX(530%); opacity: 0; }
+    }
+    .overlay-card-corner {
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      border: 1px solid var(--s-fg-faint);
+      pointer-events: none;
+    }
+    .overlay-card-corner.tl { top: 10px; left: 10px;    border-right: none; border-bottom: none; }
+    .overlay-card-corner.tr { top: 10px; right: 10px;   border-left: none;  border-bottom: none; }
+    .overlay-card-corner.bl { bottom: 10px; left: 10px; border-right: none; border-top: none; }
+    .overlay-card-corner.br { bottom: 10px; right: 10px; border-left: none; border-top: none; }
+
+    .eyebrow {
+      font-family: var(--s-font-mono);
+      font-size: 10px;
+      letter-spacing: 4px;
+      text-transform: uppercase;
+      color: var(--s-fg-dim);
+      margin-bottom: 8px;
+    }
+
+    .overlay h1 {
+      font-family: var(--s-font-mono);
+      font-size: clamp(1.8rem, 5.5vw, 2.6rem);
+      font-weight: 700;
+      letter-spacing: 0.32em;
+      margin: 0 0 12px;
+      color: var(--s-fg);
+      text-shadow: 0 0 18px rgba(255, 255, 255, 0.18);
+    }
+
+    .overlay .sub {
+      font-family: var(--s-font-mono);
+      font-size: clamp(.78rem, 1.6vw, .9rem);
+      color: var(--s-fg-tertiary);
+      margin-bottom: 26px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+    }
+
+    .overlay .score-line {
+      font-family: var(--s-font-mono);
+      font-size: clamp(.85rem, 2vw, 1.05rem);
+      color: var(--s-fg-secondary);
+      margin-bottom: 8px;
+      letter-spacing: 0.5px;
+    }
+    .overlay .score-line span:last-child { color: var(--s-fg); font-weight: 600; }
+    .overlay .score-line.muted {
+      font-size: clamp(.7rem, 1.4vw, .82rem);
+      color: var(--s-fg-tertiary);
+    }
+    .overlay .score-line.new-best {
+      color: var(--s-fg);
+      letter-spacing: 0.3em;
+      text-transform: uppercase;
+      font-weight: 700;
+      margin-top: 12px;
+      animation: newBestPulse 1.6s ease-in-out infinite;
+    }
+    @keyframes newBestPulse {
+      0%, 100% { text-shadow: 0 0 8px rgba(255, 255, 255, 0.3); }
+      50%      { text-shadow: 0 0 16px rgba(255, 255, 255, 0.7); }
+    }
+
+    /* ---------- Controls cheat-sheet on the start screen ---------- */
+    .controls {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 8px 14px;
+      align-items: center;
+      margin: 22px auto 0;
+      max-width: 320px;
+      text-align: left;
+    }
+    .controls-key {
+      font-family: var(--s-font-mono);
+      font-size: 10px;
+      letter-spacing: 1px;
+      padding: 4px 8px;
+      border: 1px solid var(--s-border);
+      border-radius: 5px;
+      color: var(--s-fg);
+      background: var(--s-surface);
+      text-align: center;
+      min-width: 84px;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+    }
+    .controls-label {
+      font-family: var(--s-font-mono);
+      font-size: 10.5px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--s-fg-tertiary);
+    }
+
+    /* ---------- Launch / Retry button — site language ---------- */
+    .btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      margin-top: 24px;
+      padding: 12px 32px;
+      border: 1px solid var(--s-fg);
+      border-radius: 10px;
+      background: var(--s-fg);
+      color: var(--s-bg);
+      font-family: var(--s-font-mono);
+      font-size: clamp(.85rem, 2vw, .95rem);
+      font-weight: 600;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      cursor: pointer;
+      overflow: hidden;
+      z-index: 1;
+      transition: color 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+                  transform 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+                  box-shadow 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .btn::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: var(--s-bg);
+      transform: translateX(-101%);
+      transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+      z-index: -1;
+    }
+    .btn:hover, .btn:focus-visible {
+      color: var(--s-fg);
+      transform: translateY(-2px);
+      box-shadow: 0 12px 36px rgba(255, 255, 255, 0.16);
+      outline: none;
+    }
+    .btn:hover::before, .btn:focus-visible::before { transform: translateX(0); }
+    .btn:active { transform: translateY(0); }
+
+    /* ---------- HUD: top bar with stats + bars + storm chip ---------- */
+    #hud {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 5;
+      padding: 14px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      font-family: var(--s-font-mono);
+      font-size: clamp(.7rem, 1.7vw, .85rem);
+      color: var(--s-fg-tertiary);
+      letter-spacing: 0.06em;
+    }
+    #hud .col { display: flex; flex-direction: column; gap: 4px; }
+    #hud .col.right { align-items: flex-end; }
+    #hud .row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    #hud .row .label {
+      color: var(--s-fg-dim);
+      text-transform: uppercase;
+      font-size: 0.78em;
+      letter-spacing: 0.18em;
+    }
+    #hud .row .value {
+      color: var(--s-fg);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+    #hud .row .value.dim { color: var(--s-fg-tertiary); }
+    #hud .row .value.rank {
+      padding: 1px 7px;
+      border: 1px solid var(--s-border);
+      border-radius: 4px;
+      background: var(--s-surface);
+      font-size: 0.9em;
+    }
+
+    .lives-row {
+      display: flex;
+      gap: 4px;
+      margin-top: 2px;
+      min-height: 8px;
+    }
+    .life-pip {
+      width: 14px;
+      height: 5px;
+      border: 1px solid var(--s-fg-faint);
+      background: transparent;
+      transition: background 0.2s, border-color 0.2s, opacity 0.2s;
+      opacity: 0.55;
+      border-radius: 1px;
+    }
+    .life-pip.on {
+      background: var(--s-fg);
+      border-color: var(--s-fg);
+      opacity: 1;
+      box-shadow: 0 0 6px rgba(255, 255, 255, 0.4);
+    }
+
+    .meter {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 2px;
+      margin-top: 4px;
+    }
+    .meter-label {
+      font-size: 0.7em;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--s-fg-dim);
+    }
+    .blast-bar {
+      width: clamp(90px, 18vw, 140px);
+      height: 3px;
+      background: var(--s-border-subtle);
+      overflow: hidden;
+      border-radius: 2px;
+    }
+    .blast-fill {
+      height: 100%;
+      background: var(--s-fg-tertiary);
+      transition: width 0.15s ease, background 0.2s ease, opacity 0.2s ease;
+    }
+
+    #hStorm {
+      margin-top: 6px;
+      padding: 2px 9px;
+      border: 1px solid var(--s-border-subtle);
+      border-radius: 999px;
+      font-size: 0.65em;
+      letter-spacing: 0.24em;
+      text-transform: uppercase;
+      color: var(--s-fg-tertiary);
+      background: var(--s-surface);
+      transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+      min-height: 1em;
+    }
+    #hStorm.is-storm {
+      color: var(--s-fg);
+      border-color: var(--s-border);
+      background: rgba(255, 255, 255, 0.08);
+      animation: stormChipPulse 1.6s ease-in-out infinite;
+    }
+    @keyframes stormChipPulse {
+      0%, 100% { box-shadow: 0 0 0 rgba(255, 255, 255, 0); }
+      50%      { box-shadow: 0 0 12px rgba(255, 255, 255, 0.35); }
+    }
+
+    /* ---------- Mobile hint at the bottom ---------- */
+    #mobile-hint {
+      position: fixed;
+      bottom: clamp(12px, 3vh, 28px);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 5;
+      font-family: var(--s-font-mono);
+      font-size: clamp(.6rem, 1.4vw, .72rem);
+      color: var(--s-fg-dim);
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      pointer-events: none;
+      opacity: 1;
+      transition: opacity 1s ease;
+    }
+    #mobile-hint.hide { opacity: 0; }
   </style>
 </head>
 <body>
 
 <canvas id="c"></canvas>
 
-<!-- Background music — loops while the player is in a live run. Hidden, no
-     controls. `playsinline` keeps it inline on iOS instead of triggering the
-     native fullscreen player. Source path resolves to the build's /assets/. -->
 <audio id="bgm" preload="auto" loop playsinline aria-hidden="true">
   <source src="/assets/Zenith_Approach.mp3" type="audio/mpeg">
 </audio>
 
 <div id="hud" style="display:none">
   <div class="col">
-    <div>Score <span id="hScore">0</span></div>
-    <div>Best <span id="hBest">0</span></div>
-    <div>Combo <span id="hCombo">0</span></div>
-    <div>Rank <span id="hRank">D</span></div>
+    <div class="row"><span class="label">Score</span><span class="value" id="hScore">0</span></div>
+    <div class="row"><span class="label">Best</span><span class="value dim" id="hBest">0</span></div>
+    <div class="row"><span class="label">Combo</span><span class="value" id="hCombo">0</span></div>
+    <div class="row"><span class="label">Rank</span><span class="value rank" id="hRank">D</span></div>
   </div>
-  <div class="col" style="align-items:flex-end">
-    <div>Level <span id="hLevel">1</span></div>
-    <div style="font-size:.7em;color:#555">Lives</div>
-    <div id="hLives" class="lives-row" aria-label="Lives"></div>
-    <div style="font-size:.7em;color:#555;margin-top:3px">Heat</div>
-    <div class="blast-bar"><div class="blast-fill" id="heatFill" style="width:0%"></div></div>
-    <div style="font-size:.7em;color:#555;margin-top:3px">Blast</div>
-    <div class="blast-bar"><div class="blast-fill" id="blastFill" style="width:100%"></div></div>
-    <div style="font-size:.7em;color:#555;margin-top:3px">Focus</div>
-    <div class="blast-bar"><div class="blast-fill" id="focusFill" style="width:100%"></div></div>
-    <div id="hStorm" style="font-size:.7em;color:#666;margin-top:3px;min-height:1em">CALM</div>
+  <div class="col right">
+    <div class="row"><span class="label">Level</span><span class="value" id="hLevel">1</span></div>
+    <div class="meter">
+      <span class="meter-label">Lives</span>
+      <div id="hLives" class="lives-row" aria-label="Lives"></div>
+    </div>
+    <div class="meter">
+      <span class="meter-label">Heat</span>
+      <div class="blast-bar"><div class="blast-fill" id="heatFill" style="width:0%"></div></div>
+    </div>
+    <div class="meter">
+      <span class="meter-label">Blast</span>
+      <div class="blast-bar"><div class="blast-fill" id="blastFill" style="width:100%"></div></div>
+    </div>
+    <div class="meter">
+      <span class="meter-label">Focus</span>
+      <div class="blast-bar"><div class="blast-fill" id="focusFill" style="width:100%"></div></div>
+    </div>
+    <div id="hStorm">Calm</div>
   </div>
 </div>
 
 <div class="overlay" id="startScreen">
-  <h1>VOID RUNNER</h1>
-  <div class="sub">Survive the void</div>
-  <button class="btn" id="startBtn">Launch</button>
-  <div style="margin-top:20px;font-size:clamp(.65rem,1.5vw,.8rem);color:#444;text-align:center;line-height:1.6">
-    Move: Mouse / Touch drag<br>
-    Fire: Click / Tap<br>
-    Blast: Space / Double-tap<br>
-    Focus: Shift / Right-hold / Two-finger hold
+  <div class="overlay-card">
+    <span class="overlay-card-corner tl"></span>
+    <span class="overlay-card-corner tr"></span>
+    <span class="overlay-card-corner bl"></span>
+    <span class="overlay-card-corner br"></span>
+
+    <p class="eyebrow">Surya &middot; arcade module 01</p>
+    <h1>ZENITH&nbsp;APPROACH</h1>
+    <div class="sub">Survive the approach</div>
+    <button class="btn" id="startBtn">Launch</button>
+    <div class="controls" aria-label="Controls">
+      <span class="controls-key">Mouse / Drag</span><span class="controls-label">Move</span>
+      <span class="controls-key">Click / Tap</span><span class="controls-label">Fire</span>
+      <span class="controls-key">Space / 2&times;Tap</span><span class="controls-label">Blast</span>
+      <span class="controls-key">Shift / Hold</span><span class="controls-label">Focus</span>
+    </div>
   </div>
 </div>
 
 <div class="overlay hidden" id="overScreen">
-  <h1>MISSION OVER</h1>
-  <div class="score-line">Score: <span id="oScore">0</span></div>
-  <div class="score-line">Best: <span id="oBest">0</span></div>
-  <div class="score-line" style="font-size:clamp(.7rem,1.8vw,.9rem);color:#666">Grazes: <span id="oGraze">0</span></div>
-  <div class="score-line" style="font-size:clamp(.7rem,1.8vw,.9rem);color:#777">Time Alive: <span id="oTime">00:00</span></div>
-  <div class="score-line" style="font-size:clamp(.7rem,1.8vw,.9rem);color:#777">Max Combo: <span id="oMaxCombo">0</span></div>
-  <div class="score-line" style="font-size:clamp(.7rem,1.8vw,.9rem);color:#777">Rank: <span id="oRank">D</span></div>
-  <div class="score-line" id="oNewBest" style="color:#fff;display:none">New Record!</div>
-  <button class="btn" id="retryBtn">Retry</button>
+  <div class="overlay-card">
+    <span class="overlay-card-corner tl"></span>
+    <span class="overlay-card-corner tr"></span>
+    <span class="overlay-card-corner bl"></span>
+    <span class="overlay-card-corner br"></span>
+
+    <p class="eyebrow">Telemetry &middot; mission report</p>
+    <h1>MISSION&nbsp;OVER</h1>
+    <div class="sub">Run terminated</div>
+    <div class="score-line"><span>Score</span> <span id="oScore">0</span></div>
+    <div class="score-line"><span>Best</span> <span id="oBest">0</span></div>
+    <div class="score-line muted"><span>Grazes</span> <span id="oGraze">0</span></div>
+    <div class="score-line muted"><span>Time Alive</span> <span id="oTime">00:00</span></div>
+    <div class="score-line muted"><span>Max Combo</span> <span id="oMaxCombo">0</span></div>
+    <div class="score-line muted"><span>Rank</span> <span id="oRank">D</span></div>
+    <div class="score-line new-best" id="oNewBest" style="display:none">&raquo; new record &laquo;</div>
+    <button class="btn" id="retryBtn">Retry</button>
+  </div>
 </div>
 
 <div id="mobile-hint"></div>
@@ -490,7 +825,20 @@ function drawShip() {
 let gameActive = false;
 let score = 0;
 let level = 1;
-let bestScore = parseInt(localStorage.getItem('voidRunnerBest') || '0');
+// Rebranded from "Void Runner" → "Zenith Approach". One-shot migration of
+// existing local high scores so returning players don't lose progress.
+const BEST_KEY = 'zenithApproachBest';
+const LEGACY_BEST_KEY = 'voidRunnerBest';
+let bestScore = 0;
+try {
+  const stored = localStorage.getItem(BEST_KEY);
+  const legacy = localStorage.getItem(LEGACY_BEST_KEY);
+  bestScore = parseInt(stored || legacy || '0', 10) || 0;
+  if (!stored && legacy != null) {
+    try { localStorage.setItem(BEST_KEY, legacy); } catch (_) {}
+    try { localStorage.removeItem(LEGACY_BEST_KEY); } catch (_) {}
+  }
+} catch (_) { bestScore = 0; }
 let gameSpeed = 1;
 let blastCharge = 100;
 let blastCooldown = 0;
@@ -739,8 +1087,8 @@ function updateHUD() {
   focusFillEl.style.width = `${focusCharge}%`;
   focusFillEl.style.background = focusActive ? '#fff' : '#666';
   focusFillEl.style.opacity = focusActive ? (Math.sin(Date.now() * 0.02) * 0.3 + 0.7) : 1;
-  hStormEl.textContent = stormActive ? 'VOID STORM x1.5 SCORE' : 'CALM';
-  hStormEl.style.color = stormActive ? '#fff' : '#666';
+  hStormEl.textContent = stormActive ? 'Void Storm · ×1.5' : 'Calm';
+  hStormEl.classList.toggle('is-storm', stormActive);
 }
 
 const startScreen = document.getElementById('startScreen');
@@ -862,7 +1210,10 @@ function endGame() {
   const rank = computeRank();
 
   const isNew = score > bestScore;
-  if (isNew) { bestScore = score; localStorage.setItem('voidRunnerBest', bestScore); }
+  if (isNew) {
+    bestScore = score;
+    try { localStorage.setItem(BEST_KEY, bestScore); } catch (_) {}
+  }
 
   document.getElementById('oScore').textContent = score;
   document.getElementById('oBest').textContent = bestScore;
