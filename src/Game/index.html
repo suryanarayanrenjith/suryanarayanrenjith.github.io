@@ -1199,6 +1199,24 @@ function createEnemy(forceType, forceX, forceY) {
     const r = sz * (type === ET.SHOOTER ? (i % 2 === 0 ? 1 : 0.5) : (0.7 + Math.random() * 0.3));
     pts.push({ x: Math.cos(a) * r, y: Math.sin(a) * r });
   }
+  // Surface features baked once at spawn time so the asteroid has a
+  // consistent texture as it rotates — craters + highlights stay
+  // attached to the rotating body. Shooters get a clean silhouette.
+  const surface = [];
+  if (type !== ET.SHOOTER) {
+    const featureCount = type === ET.TANK ? 3 + ((Math.random() * 3) | 0) : 2 + ((Math.random() * 3) | 0);
+    for (let i = 0; i < featureCount; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const d = Math.random() * sz * 0.55;
+      surface.push({
+        x: Math.cos(a) * d,
+        y: Math.sin(a) * d,
+        r: sz * (0.09 + Math.random() * 0.16),
+        shade: 0.30 + Math.random() * 0.25,
+      });
+    }
+  }
+
   const x = forceX !== undefined
     ? Math.max(sz, Math.min(W - sz, forceX))
     : pickSafeSpawnX(sz);
@@ -1207,7 +1225,7 @@ function createEnemy(forceType, forceX, forceY) {
     x, y, sz, spd, angle: 0, rot, pts, hp, maxHp: hp,
     flash: 0, active: true, drift, type,
     shootTimer: shootInterval, shootInterval,
-    nearMissed: false, elite
+    nearMissed: false, elite, surface,
   });
 }
 
@@ -1257,28 +1275,55 @@ function addFloat(x, y, text, dur, alert) {
 
 const ship = {
   x: 0, y: 0,
+  vx: 0, vy: 0,         // velocity — drives inertia + banking + thrust visuals
   targetX: 0, targetY: 0,
   w: 18, h: 22,
   hp: 3, maxHp: 3,
   invuln: 0,
   trail: [],
+  bank: 0,              // smoothed bank angle (rad)
+  thrustNorm: 0,        // smoothed [0..1] for engine flame
 };
 
-function drawShip() {
-  const { x, y, w, h, invuln } = ship;
-  if (invuln > 0 && Math.floor(invuln / 80) % 2 === 0) return;
+const MAX_SHIP_SPEED = 1.55;
 
-  ctx.globalAlpha = 0.4;
+function drawShip() {
+  const { x, y, w, h, invuln, bank, thrustNorm } = ship;
+  if (invuln > 0 && Math.floor(invuln / 80) % 2 === 0) return; // blink
+
+  // Banked, tapering motion trail. Each sample fades + grows with thrust;
+  // we rotate each sample by the bank captured at that frame so curves
+  // read as swept arcs instead of a column of identical squares.
   for (let i = ship.trail.length - 1; i >= 0; i--) {
     const t = ship.trail[i];
     const a = i / ship.trail.length;
-    ctx.fillStyle = `rgba(255,255,255,${a * 0.3})`;
-    ctx.fillRect(t.x - 1.5, t.y, 3, 3);
+    const sz = 1.5 + a * (1.4 + thrustNorm * 2.6);
+    ctx.save();
+    ctx.translate(t.x, t.y);
+    if (t.b) ctx.rotate(t.b * 0.7);
+    ctx.fillStyle = `rgba(255,255,255,${a * (0.18 + thrustNorm * 0.45)})`;
+    ctx.fillRect(-sz * 0.5, -sz * 0.5, sz, sz);
+    ctx.restore();
   }
-  ctx.globalAlpha = 1;
 
   ctx.save();
   ctx.translate(x, y);
+
+  // Acceleration halo — a soft white glow that grows with thrust, giving
+  // a clear "I am moving" cue even when the silhouette is stationary
+  // relative to camera. Drawn before the rotated hull so it stays upright.
+  if (thrustNorm > 0.08) {
+    const glowR = w * (1.6 + thrustNorm * 1.5);
+    const haloGrad = ctx.createRadialGradient(0, h * 0.2, 0, 0, h * 0.2, glowR);
+    haloGrad.addColorStop(0, `rgba(255,255,255,${0.10 + thrustNorm * 0.18})`);
+    haloGrad.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = haloGrad;
+    ctx.beginPath();
+    ctx.arc(0, h * 0.2, glowR, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.rotate(bank);
 
   if (shieldTimer > 0) {
     const sa = shieldTimer < 1000 ? (Math.sin(shieldTimer * 0.015) * 0.3 + 0.3) : 0.4;
@@ -1302,6 +1347,7 @@ function drawShip() {
   ctx.arc(0, 4, w * 1.5, 0, Math.PI * 2);
   ctx.fill();
 
+  // Hull
   ctx.beginPath();
   ctx.moveTo(0, -h);
   ctx.lineTo(-w, h * 0.6);
@@ -1310,25 +1356,59 @@ function drawShip() {
   ctx.lineTo(w * 0.3, h * 0.3);
   ctx.lineTo(w, h * 0.6);
   ctx.closePath();
-  ctx.fillStyle = overheated ? '#888' : '#fff';
+  const hullGrad = ctx.createLinearGradient(0, -h, 0, h * 0.6);
+  if (overheated) {
+    hullGrad.addColorStop(0, '#aaa'); hullGrad.addColorStop(1, '#555');
+  } else {
+    hullGrad.addColorStop(0, '#ffffff'); hullGrad.addColorStop(1, '#c8c8c8');
+  }
+  ctx.fillStyle = hullGrad;
   ctx.fill();
-  ctx.strokeStyle = '#ccc';
+  ctx.strokeStyle = overheated ? '#aaa' : '#ddd';
   ctx.lineWidth = 1;
   ctx.stroke();
 
+  // Cockpit + reflection sliver
   ctx.fillStyle = '#000';
   ctx.beginPath();
   ctx.arc(0, -h * 0.2, 3, 0, Math.PI * 2);
   ctx.fill();
-
-  const flicker = 3 + Math.random() * 4;
-  ctx.fillStyle = `rgba(200,200,200,${0.5 + Math.random() * 0.3})`;
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
   ctx.beginPath();
-  ctx.moveTo(-4, h * 0.5);
+  ctx.arc(-1, -h * 0.28, 1.1, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Engine flame — both spread and length scale with thrust. A bright
+  // inner core kicks in past idle so boosting is clearly readable.
+  const baseSpread = 4 + thrustNorm * 3.5;
+  const flicker = (3 + Math.random() * 4) * (1 + thrustNorm * 1.4);
+  ctx.fillStyle = `rgba(200,200,200,${0.55 + Math.random() * 0.25 + thrustNorm * 0.15})`;
+  ctx.beginPath();
+  ctx.moveTo(-baseSpread, h * 0.5);
   ctx.lineTo(0, h * 0.5 + flicker);
-  ctx.lineTo(4, h * 0.5);
+  ctx.lineTo(baseSpread, h * 0.5);
   ctx.closePath();
   ctx.fill();
+  if (thrustNorm > 0.12) {
+    const coreSpread = 2 + thrustNorm * 1.2;
+    ctx.fillStyle = `rgba(255,255,255,${0.55 + thrustNorm * 0.35})`;
+    ctx.beginPath();
+    ctx.moveTo(-coreSpread, h * 0.5);
+    ctx.lineTo(0, h * 0.5 + flicker * 0.65);
+    ctx.lineTo(coreSpread, h * 0.5);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Wing strake highlights — quick gloss line along each wing tip.
+  ctx.strokeStyle = 'rgba(255,255,255,0.32)';
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(-w + 1, h * 0.55);
+  ctx.lineTo(-w * 0.45, h * 0.08);
+  ctx.moveTo(w - 1, h * 0.55);
+  ctx.lineTo(w * 0.45, h * 0.08);
+  ctx.stroke();
 
   if (overheated) {
     ctx.strokeStyle = `rgba(255,255,255,${0.3 + Math.sin(Date.now() * 0.01) * 0.3})`;
@@ -1847,6 +1927,8 @@ function startGame() {
   ship.invuln = 0;
   ship.x = ship.targetX = cx;
   ship.y = ship.targetY = H * 0.75;
+  ship.vx = 0; ship.vy = 0;
+  ship.bank = 0; ship.thrustNorm = 0;
   ship.trail = [];
   inputX = cx; inputY = H * 0.75;
   hasInput = false;
@@ -1998,26 +2080,73 @@ function loop(ts) {
     ctx.fillRect(0, 0, W, H);
   }
 
+  // ---------------------------------------------------------------
+  // Ship physics — velocity-based, distance-aware steering.
+  //
+  // Instead of lerping the position directly to the input point (which
+  // makes mobile taps feel like teleports), we accelerate a velocity
+  // vector toward the target, damp it every frame, and clamp top speed.
+  // The ship overshoots slightly, glides into place, and visibly banks
+  // in the direction of travel — same model for mouse, touch, and WASD.
+  // ---------------------------------------------------------------
   if (hasInput) {
     ship.targetX = inputX;
     ship.targetY = inputY;
   }
 
-  const kSpd = 0.4 * simDt;
+  const kSpd = 0.55 * simDt;
   if (keys['ArrowLeft']  || keys['KeyA']) ship.targetX -= kSpd;
   if (keys['ArrowRight'] || keys['KeyD']) ship.targetX += kSpd;
   if (keys['ArrowUp']    || keys['KeyW']) ship.targetY -= kSpd;
   if (keys['ArrowDown']  || keys['KeyS']) ship.targetY += kSpd;
 
-  const lerp = 1 - Math.pow(0.001, simDt / 16);
-  ship.x += (ship.targetX - ship.x) * lerp;
-  ship.y += (ship.targetY - ship.y) * lerp;
+  ship.targetX = Math.max(ship.w, Math.min(W - ship.w, ship.targetX));
+  ship.targetY = Math.max(ship.h + 30, Math.min(H - ship.h - 10, ship.targetY));
 
-  ship.x = Math.max(ship.w, Math.min(W - ship.w, ship.x));
-  ship.y = Math.max(ship.h + 30, Math.min(H - ship.h - 10, ship.y));
+  const sdx = ship.targetX - ship.x;
+  const sdy = ship.targetY - ship.y;
+  const sdist = Math.hypot(sdx, sdy);
 
-  ship.trail.push({ x: ship.x, y: ship.y + ship.h * 0.5 });
-  if (ship.trail.length > 12) ship.trail.shift();
+  if (sdist > 0.5) {
+    // Distance-aware acceleration: long jumps build velocity quickly,
+    // approaches taper off so the ship doesn't slingshot past the target.
+    const reach = Math.min(sdist / 70, 1);
+    const accel = 0.022 * reach * simDt;
+    ship.vx += (sdx / sdist) * accel;
+    ship.vy += (sdy / sdist) * accel;
+  }
+
+  // Velocity damping — frame-rate independent (per-16ms unit).
+  const damp = Math.pow(0.86, simDt / 16);
+  ship.vx *= damp;
+  ship.vy *= damp;
+
+  const sspeed = Math.hypot(ship.vx, ship.vy);
+  if (sspeed > MAX_SHIP_SPEED) {
+    ship.vx *= MAX_SHIP_SPEED / sspeed;
+    ship.vy *= MAX_SHIP_SPEED / sspeed;
+  }
+
+  ship.x += ship.vx * simDt;
+  ship.y += ship.vy * simDt;
+
+  // Wall clamp — kill velocity in the axis that hit, so the ship doesn't
+  // press against the wall and looks like it's gently glancing off.
+  if (ship.x < ship.w) { ship.x = ship.w; if (ship.vx < 0) ship.vx = 0; }
+  else if (ship.x > W - ship.w) { ship.x = W - ship.w; if (ship.vx > 0) ship.vx = 0; }
+  if (ship.y < ship.h + 30) { ship.y = ship.h + 30; if (ship.vy < 0) ship.vy = 0; }
+  else if (ship.y > H - ship.h - 10) { ship.y = H - ship.h - 10; if (ship.vy > 0) ship.vy = 0; }
+
+  // Smooth the visual bank + thrust signals so they don't twitch when
+  // velocity flips sign frame-to-frame near the target.
+  const bankTarget = Math.max(-0.34, Math.min(0.34, ship.vx * 0.20));
+  ship.bank += (bankTarget - ship.bank) * Math.min(1, simDt * 0.012);
+  const thrustTarget = Math.min(1, sspeed / MAX_SHIP_SPEED);
+  ship.thrustNorm += (thrustTarget - ship.thrustNorm) * Math.min(1, simDt * 0.015);
+
+  // Trail samples carry the bank so afterimages tilt with the ship.
+  ship.trail.push({ x: ship.x, y: ship.y + ship.h * 0.5, b: ship.bank });
+  if (ship.trail.length > 16) ship.trail.shift();
 
   if (ship.invuln > 0) ship.invuln -= simDt;
 
@@ -2134,36 +2263,111 @@ function loop(ts) {
       continue;
     }
 
+    // Elite outer glow — drawn in screen space behind the rotated body
+    // so it doesn't twirl with the asteroid.
+    if (e.elite) {
+      const glowR = e.sz + 14;
+      const glowGrad = ctx.createRadialGradient(e.x, e.y, e.sz * 0.8, e.x, e.y, glowR);
+      glowGrad.addColorStop(0, `rgba(255,255,255,${0.16 + Math.sin(ts * 0.01) * 0.06})`);
+      glowGrad.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = glowGrad;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, glowR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     ctx.save();
     ctx.translate(e.x, e.y);
     ctx.rotate(e.angle);
+
+    // Body path — reused for fill, stroke, and crater clipping.
     ctx.beginPath();
     for (let j = 0; j < e.pts.length; j++) {
       j === 0 ? ctx.moveTo(e.pts[j].x, e.pts[j].y) : ctx.lineTo(e.pts[j].x, e.pts[j].y);
     }
     ctx.closePath();
 
-    const gr = ctx.createRadialGradient(0, 0, 0, 0, 0, e.sz);
-    if (e.type === ET.TANK) { gr.addColorStop(0, '#555'); gr.addColorStop(1, '#1a1a1a'); }
-    else if (e.type === ET.SHOOTER) { gr.addColorStop(0, '#666'); gr.addColorStop(1, '#222'); }
-    else if (e.type === ET.SPEEDER) { gr.addColorStop(0, '#777'); gr.addColorStop(1, '#333'); }
-    else { gr.addColorStop(0, '#444'); gr.addColorStop(1, '#111'); }
+    // Directional radial gradient — light from upper-left. Highlight is
+    // off-center so the rock reads as a 3D sphere instead of a flat disc.
+    const lx = -e.sz * 0.40, ly = -e.sz * 0.40;
+    const gr = ctx.createRadialGradient(lx, ly, 0, 0, 0, e.sz * 1.25);
+    if (e.type === ET.TANK) {
+      gr.addColorStop(0, '#9a9a9a'); gr.addColorStop(0.35, '#555'); gr.addColorStop(1, '#0c0c0c');
+    } else if (e.type === ET.SHOOTER) {
+      gr.addColorStop(0, '#b0b0b0'); gr.addColorStop(0.45, '#5a5a5a'); gr.addColorStop(1, '#1a1a1a');
+    } else if (e.type === ET.SPEEDER) {
+      gr.addColorStop(0, '#c8c8c8'); gr.addColorStop(0.5, '#6e6e6e'); gr.addColorStop(1, '#1e1e1e');
+    } else {
+      gr.addColorStop(0, '#a8a8a8'); gr.addColorStop(0.45, '#5a5a5a'); gr.addColorStop(1, '#161616');
+    }
     ctx.fillStyle = gr;
     ctx.fill();
 
-    let sCol = 'rgba(255,255,255,0.3)', sW = 1;
+    // Surface craters/highlights — clipped to body, lit consistently with
+    // the gradient direction (dark to the bottom-right, bright to upper-left).
+    if (e.surface && e.surface.length > 0) {
+      ctx.save();
+      ctx.beginPath();
+      for (let j = 0; j < e.pts.length; j++) {
+        j === 0 ? ctx.moveTo(e.pts[j].x, e.pts[j].y) : ctx.lineTo(e.pts[j].x, e.pts[j].y);
+      }
+      ctx.closePath();
+      ctx.clip();
+      for (let k = 0; k < e.surface.length; k++) {
+        const c = e.surface[k];
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(0,0,0,${c.shade})`;
+        ctx.fill();
+        // Highlight rim on the upper-left of each crater for depth.
+        ctx.beginPath();
+        ctx.arc(c.x - c.r * 0.30, c.y - c.r * 0.30, c.r * 0.45, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255,255,255,0.18)';
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Rim light — small bright crescent on the lit side.
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const rimGrad = ctx.createRadialGradient(lx, ly, 0, lx, ly, e.sz * 0.65);
+    rimGrad.addColorStop(0, 'rgba(255,255,255,0.18)');
+    rimGrad.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.beginPath();
+    for (let j = 0; j < e.pts.length; j++) {
+      j === 0 ? ctx.moveTo(e.pts[j].x, e.pts[j].y) : ctx.lineTo(e.pts[j].x, e.pts[j].y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = rimGrad;
+    ctx.fill();
+    ctx.restore();
+
+    // Outline — re-stroke the body path (it's still the current path).
+    ctx.beginPath();
+    for (let j = 0; j < e.pts.length; j++) {
+      j === 0 ? ctx.moveTo(e.pts[j].x, e.pts[j].y) : ctx.lineTo(e.pts[j].x, e.pts[j].y);
+    }
+    ctx.closePath();
+    let sCol = 'rgba(255,255,255,0.30)', sW = 1;
     if (e.flash > 0) { sCol = `rgba(255,255,255,${e.flash})`; sW = 2; }
-    else if (e.type === ET.SHOOTER) { sCol = 'rgba(255,255,255,0.6)'; sW = 1.5; }
-    else if (e.type === ET.TANK) { sW = 2; sCol = 'rgba(255,255,255,0.4)'; }
+    else if (e.type === ET.SHOOTER) { sCol = 'rgba(255,255,255,0.62)'; sW = 1.5; }
+    else if (e.type === ET.TANK) { sW = 2; sCol = 'rgba(255,255,255,0.42)'; }
     ctx.strokeStyle = sCol; ctx.lineWidth = sW; ctx.stroke();
 
     if (e.type === ET.SHOOTER) {
-      ctx.fillStyle = `rgba(255,255,255,${0.4 + Math.sin(ts * 0.005) * 0.3})`;
-      ctx.beginPath(); ctx.arc(0, 0, 2.5, 0, Math.PI * 2); ctx.fill();
+      // Pulsing eye with bright core + thin halo ring.
+      const eyePulse = 0.4 + Math.sin(ts * 0.005) * 0.3;
+      const eyeR = 2.5 + Math.sin(ts * 0.006) * 0.6;
+      ctx.fillStyle = `rgba(255,255,255,${eyePulse})`;
+      ctx.beginPath(); ctx.arc(0, 0, eyeR, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = `rgba(255,255,255,${0.55 + Math.sin(ts * 0.008) * 0.25})`;
+      ctx.lineWidth = 0.8;
+      ctx.beginPath(); ctx.arc(0, 0, eyeR + 2.5, 0, Math.PI * 2); ctx.stroke();
     }
 
     if (e.maxHp > 1) {
-      ctx.fillStyle = '#333';
+      ctx.fillStyle = 'rgba(60,60,60,0.85)';
       ctx.fillRect(-e.sz * 0.4, e.sz + 4, e.sz * 0.8, 2);
       ctx.fillStyle = '#fff';
       ctx.fillRect(-e.sz * 0.4, e.sz + 4, e.sz * 0.8 * (e.hp / e.maxHp), 2);
@@ -2171,7 +2375,7 @@ function loop(ts) {
 
     ctx.restore();
     if (e.elite) {
-      ctx.strokeStyle = `rgba(255,255,255,${0.5 + Math.sin(ts * 0.01) * 0.3})`;
+      ctx.strokeStyle = `rgba(255,255,255,${0.55 + Math.sin(ts * 0.01) * 0.3})`;
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.arc(e.x, e.y, e.sz + 4, 0, Math.PI * 2);

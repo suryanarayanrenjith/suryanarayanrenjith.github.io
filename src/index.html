@@ -491,6 +491,7 @@ function isDesktop() {
                         <button class="tab-button active" data-tab="about">About</button>
                         <button class="tab-button" data-tab="keyboard">Keyboard</button>
                         <button class="tab-button" data-tab="terminal">Terminal</button>
+                        <button class="tab-button" data-tab="game">Game</button>
                         <button class="tab-button" data-tab="client">Client</button>
                     </div>
                     <div class="tab-content">
@@ -599,6 +600,68 @@ function isDesktop() {
                                 <button class="action-button" id="openTerminal">
                                     <i class="fa-solid fa-terminal" aria-hidden="true"></i> Launch Terminal
                                 </button>
+                            </div>
+                        </div>
+                        <div class="tab-pane" id="game-tab">
+                            <div class="game-info">
+                                <div class="game-preview" aria-hidden="true">
+                                    <div class="game-preview-chrome">
+                                        <span class="game-preview-tab">
+                                            <i class="fa-solid fa-rocket game-preview-tab-icon" aria-hidden="true"></i>
+                                            zenith approach &middot; arcade
+                                        </span>
+                                        <span class="game-preview-controls" aria-hidden="true">
+                                            <span class="game-preview-pip"></span>
+                                            <span class="game-preview-pip"></span>
+                                            <span class="game-preview-pip"></span>
+                                        </span>
+                                    </div>
+                                    <div class="game-preview-body">
+                                        <div class="game-preview-stage">
+                                            <span class="game-preview-star" style="--gx: 12%; --gy: 18%; --gd: 0s;"></span>
+                                            <span class="game-preview-star" style="--gx: 30%; --gy: 52%; --gd: .6s;"></span>
+                                            <span class="game-preview-star" style="--gx: 58%; --gy: 22%; --gd: 1.1s;"></span>
+                                            <span class="game-preview-star" style="--gx: 78%; --gy: 70%; --gd: .3s;"></span>
+                                            <span class="game-preview-star" style="--gx: 88%; --gy: 30%; --gd: .9s;"></span>
+                                            <span class="game-preview-asteroid game-preview-asteroid--a"></span>
+                                            <span class="game-preview-asteroid game-preview-asteroid--b"></span>
+                                            <span class="game-preview-asteroid game-preview-asteroid--c"></span>
+                                            <span class="game-preview-bullet game-preview-bullet--a"></span>
+                                            <span class="game-preview-bullet game-preview-bullet--b"></span>
+                                            <span class="game-preview-ship" aria-hidden="true">
+                                                <svg viewBox="-22 -28 44 56" width="38" height="48">
+                                                    <polygon points="0,-22 -18,16 -6,8 0,12 6,8 18,16" fill="#fff" stroke="#dcdcdc" stroke-width="1" stroke-linejoin="round"/>
+                                                    <circle cx="0" cy="-5" r="3" fill="#0a0a0a"/>
+                                                    <polygon points="-4,16 0,24 4,16" fill="rgba(255,255,255,0.85)"/>
+                                                </svg>
+                                            </span>
+                                            <span class="game-preview-hud">
+                                                <span class="game-preview-hud-label">SCORE</span>
+                                                <span class="game-preview-hud-value">02,840</span>
+                                            </span>
+                                            <span class="game-preview-hud game-preview-hud--right">
+                                                <span class="game-preview-hud-label">RANK</span>
+                                                <span class="game-preview-hud-value">A</span>
+                                            </span>
+                                            <span class="game-preview-scanline" aria-hidden="true"></span>
+                                        </div>
+                                        <div class="game-preview-meta">
+                                            <span class="game-preview-meta-item"><i class="fa-solid fa-gauge-high" aria-hidden="true"></i> 60 fps</span>
+                                            <span class="game-preview-meta-item"><i class="fa-solid fa-mobile-screen" aria-hidden="true"></i> Touch &amp; mouse</span>
+                                            <span class="game-preview-meta-item"><i class="fa-solid fa-music" aria-hidden="true"></i> Original score</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <p>Zenith Approach &mdash; a monochrome arcade shooter built in vanilla canvas.</p>
+                                <p class="game-info-sub">
+                                    Survive the asteroid stream as long as you can. Adaptive difficulty reads your rhythm,
+                                    a <code>focus</code> tap slows time, and the <code>blast</code> button clears the field.
+                                    On desktop use <span class="shortcut-key inline">Mouse</span> or <span class="shortcut-key inline">WASD</span>;
+                                    on touch, drag the ship and tap the on-screen controls. Pause any time with <span class="shortcut-key inline">Esc</span>.
+                                </p>
+                                <a class="action-button" href="/Game/" target="_blank" rel="noopener" id="launchGame">
+                                    <i class="fa-solid fa-rocket" aria-hidden="true"></i> Launch Game
+                                </a>
                             </div>
                         </div>
                         <div class="tab-pane" id="client-tab">
