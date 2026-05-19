@@ -19,7 +19,7 @@
   <title>Zenith Approach</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
   <style>
     :root {
       --s-bg: #000;
@@ -32,8 +32,9 @@
       --s-border-subtle: rgba(255, 255, 255, 0.08);
       --s-surface: rgba(255, 255, 255, 0.04);
       --s-glow: rgba(255, 255, 255, 0.45);
-      --s-font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, monospace;
-      --s-font-sans: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      --s-font-display: 'Orbitron', ui-monospace, SFMono-Regular, Menlo, monospace;
+      --s-font-mono: 'Share Tech Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, monospace;
+      --s-font-sans: var(--s-font-mono);
     }
 
     *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
@@ -63,9 +64,7 @@
     }
 
     /* ---------- Overlays: start screen + mission-over screen ----------
-       Glass card centered in the viewport, with hairline corner brackets,
-       a horizontal scan line, and a soft inset highlight — matches the
-       policy / 404 page chrome. */
+       Monochrome HUD panel with scan lines, grid glow, and wrap-safe titles. */
     .overlay {
       position: fixed;
       inset: 0;
@@ -73,34 +72,51 @@
       display: flex;
       justify-content: center;
       align-items: center;
-      padding: 24px;
-      background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.92));
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
+      padding: clamp(12px, 4vw, 28px);
+      background:
+        repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.045) 0 1px, transparent 1px 7px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.08) 1px, transparent 1px),
+        linear-gradient(0deg, rgba(255, 255, 255, 0.08) 1px, transparent 1px),
+        radial-gradient(ellipse at center, rgba(255, 255, 255, 0.09), rgba(0, 0, 0, 0.9) 58%, #000 100%);
+      background-size: auto, 48px 48px, 48px 48px, auto;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
       opacity: 1;
       transition: opacity 0.4s ease;
       pointer-events: auto;
+      touch-action: pan-y;
     }
     .overlay.hidden { opacity: 0; pointer-events: none; }
 
     .overlay-card {
       position: relative;
-      width: min(460px, 100%);
-      padding: 40px 36px 32px;
-      border: 1px solid var(--s-border);
-      border-radius: 18px;
-      background: linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.01));
+      width: min(620px, 100%);
+      max-height: calc(100dvh - clamp(24px, 8vw, 56px));
+      padding: clamp(26px, 6vw, 44px) clamp(18px, 5vw, 42px) clamp(24px, 5vw, 36px);
+      border: 1px solid rgba(255, 255, 255, 0.44);
+      border-radius: 8px;
+      background:
+        linear-gradient(90deg, transparent 0 12px, rgba(255, 255, 255, 0.08) 12px 13px, transparent 13px calc(100% - 13px), rgba(255, 255, 255, 0.08) calc(100% - 13px) calc(100% - 12px), transparent calc(100% - 12px)),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.02) 38%, rgba(255, 255, 255, 0.05)),
+        #030303;
       box-shadow:
-        0 30px 80px rgba(0, 0, 0, 0.6),
-        inset 0 1px 0 rgba(255, 255, 255, 0.08);
+        0 0 0 1px rgba(0, 0, 0, 0.92),
+        0 0 0 2px rgba(255, 255, 255, 0.12),
+        0 30px 80px rgba(0, 0, 0, 0.72),
+        inset 0 0 28px rgba(255, 255, 255, 0.05);
       text-align: center;
-      overflow: hidden;
+      overflow-x: hidden;
+      overflow-y: auto;
+      overscroll-behavior: contain;
     }
     @supports (backdrop-filter: blur(20px)) {
       .overlay-card {
-        background: rgba(8, 8, 10, 0.55);
-        backdrop-filter: blur(22px) saturate(140%);
-        -webkit-backdrop-filter: blur(22px) saturate(140%);
+        background:
+          linear-gradient(90deg, transparent 0 12px, rgba(255, 255, 255, 0.08) 12px 13px, transparent 13px calc(100% - 13px), rgba(255, 255, 255, 0.08) calc(100% - 13px) calc(100% - 12px), transparent calc(100% - 12px)),
+          linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.02) 38%, rgba(255, 255, 255, 0.05)),
+          rgba(0, 0, 0, 0.72);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
       }
     }
     .overlay-card::before {
@@ -114,6 +130,16 @@
       animation: cardScan 5.5s cubic-bezier(0.65, 0, 0.35, 1) infinite;
       pointer-events: none;
     }
+    .overlay-card::after {
+      content: '';
+      position: absolute;
+      inset: 9px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background:
+        linear-gradient(90deg, rgba(255, 255, 255, 0.18), transparent 17%, transparent 83%, rgba(255, 255, 255, 0.18)) top / 100% 1px no-repeat,
+        linear-gradient(90deg, rgba(255, 255, 255, 0.18), transparent 17%, transparent 83%, rgba(255, 255, 255, 0.18)) bottom / 100% 1px no-repeat;
+      pointer-events: none;
+    }
     @keyframes cardScan {
       0%   { transform: translateX(0); opacity: 0; }
       10%  { opacity: 1; }
@@ -122,10 +148,11 @@
     }
     .overlay-card-corner {
       position: absolute;
-      width: 14px;
-      height: 14px;
-      border: 1px solid var(--s-fg-faint);
+      width: 18px;
+      height: 18px;
+      border: 2px solid rgba(255, 255, 255, 0.58);
       pointer-events: none;
+      z-index: 1;
     }
     .overlay-card-corner.tl { top: 10px; left: 10px;    border-right: none; border-bottom: none; }
     .overlay-card-corner.tr { top: 10px; right: 10px;   border-left: none;  border-bottom: none; }
@@ -134,29 +161,47 @@
 
     .eyebrow {
       font-family: var(--s-font-mono);
-      font-size: 10px;
-      letter-spacing: 4px;
+      font-size: clamp(10px, 2vw, 12px);
+      letter-spacing: clamp(0.16em, 0.9vw, 0.32em);
       text-transform: uppercase;
-      color: var(--s-fg-dim);
-      margin-bottom: 8px;
+      color: var(--s-fg-tertiary);
+      margin-bottom: 12px;
+      overflow-wrap: anywhere;
     }
 
     .overlay h1 {
-      font-family: var(--s-font-mono);
-      font-size: clamp(1.8rem, 5.5vw, 2.6rem);
-      font-weight: 700;
-      letter-spacing: 0.32em;
-      margin: 0 0 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 0.1em 0.4em;
+      max-width: 100%;
+      font-family: var(--s-font-display);
+      font-size: clamp(1.45rem, 7vw, 2.65rem);
+      font-weight: 800;
+      line-height: 1.08;
+      letter-spacing: clamp(0.08em, 0.9vw, 0.18em);
+      margin: 0 0 14px;
       color: var(--s-fg);
-      text-shadow: 0 0 18px rgba(255, 255, 255, 0.18);
+      text-transform: uppercase;
+      text-shadow:
+        0 0 2px rgba(255, 255, 255, 0.9),
+        0 0 18px rgba(255, 255, 255, 0.22);
+    }
+
+    .overlay h1 span {
+      display: inline-block;
+      max-width: 100%;
+      padding-left: 0.12em;
+      overflow-wrap: anywhere;
     }
 
     .overlay .sub {
       font-family: var(--s-font-mono);
-      font-size: clamp(.78rem, 1.6vw, .9rem);
-      color: var(--s-fg-tertiary);
+      font-size: clamp(.76rem, 1.8vw, .95rem);
+      color: var(--s-fg-secondary);
       margin-bottom: 26px;
-      letter-spacing: 0.2em;
+      letter-spacing: clamp(0.1em, 0.7vw, 0.22em);
       text-transform: uppercase;
     }
 
@@ -164,8 +209,13 @@
       font-family: var(--s-font-mono);
       font-size: clamp(.85rem, 2vw, 1.05rem);
       color: var(--s-fg-secondary);
-      margin-bottom: 8px;
-      letter-spacing: 0.5px;
+      display: flex;
+      justify-content: space-between;
+      gap: 18px;
+      width: min(320px, 100%);
+      margin: 0 auto 8px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
     }
     .overlay .score-line span:last-child { color: var(--s-fg); font-weight: 600; }
     .overlay .score-line.muted {
@@ -174,7 +224,9 @@
     }
     .overlay .score-line.new-best {
       color: var(--s-fg);
-      letter-spacing: 0.3em;
+      display: block;
+      width: 100%;
+      letter-spacing: clamp(0.1em, 1vw, 0.28em);
       text-transform: uppercase;
       font-weight: 700;
       margin-top: 12px;
@@ -188,35 +240,36 @@
     /* ---------- Controls cheat-sheet on the start screen ---------- */
     .controls {
       display: grid;
-      grid-template-columns: auto 1fr;
-      gap: 8px 14px;
+      grid-template-columns: minmax(108px, auto) 1fr;
+      gap: 9px 14px;
       align-items: center;
-      margin: 22px auto 0;
-      max-width: 320px;
+      margin: 24px auto 0;
+      max-width: 380px;
       text-align: left;
     }
     .controls-key {
       font-family: var(--s-font-mono);
-      font-size: 10px;
-      letter-spacing: 1px;
-      padding: 4px 8px;
-      border: 1px solid var(--s-border);
-      border-radius: 5px;
+      font-size: clamp(10px, 1.9vw, 12px);
+      letter-spacing: 0.08em;
+      padding: 5px 8px;
+      border: 1px solid rgba(255, 255, 255, 0.38);
+      border-radius: 2px;
       color: var(--s-fg);
       background: var(--s-surface);
       text-align: center;
-      min-width: 84px;
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+      min-width: 0;
+      box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.14);
+      white-space: normal;
     }
     .controls-label {
       font-family: var(--s-font-mono);
-      font-size: 10.5px;
+      font-size: clamp(10px, 1.8vw, 12px);
       letter-spacing: 0.12em;
       text-transform: uppercase;
       color: var(--s-fg-tertiary);
     }
 
-    /* ---------- Launch / Retry button — site language ---------- */
+    /* ---------- Launch / Retry button ---------- */
     .btn {
       position: relative;
       display: inline-flex;
@@ -224,15 +277,16 @@
       justify-content: center;
       gap: 10px;
       margin-top: 24px;
-      padding: 12px 32px;
+      min-width: min(230px, 100%);
+      padding: 13px 26px;
       border: 1px solid var(--s-fg);
-      border-radius: 10px;
+      border-radius: 3px;
       background: var(--s-fg);
       color: var(--s-bg);
-      font-family: var(--s-font-mono);
+      font-family: var(--s-font-display);
       font-size: clamp(.85rem, 2vw, .95rem);
-      font-weight: 600;
-      letter-spacing: 0.22em;
+      font-weight: 700;
+      letter-spacing: clamp(0.12em, 0.8vw, 0.22em);
       text-transform: uppercase;
       cursor: pointer;
       overflow: hidden;
@@ -253,11 +307,52 @@
     .btn:hover, .btn:focus-visible {
       color: var(--s-fg);
       transform: translateY(-2px);
-      box-shadow: 0 12px 36px rgba(255, 255, 255, 0.16);
+      box-shadow:
+        0 0 0 1px rgba(255, 255, 255, 0.22),
+        0 12px 36px rgba(255, 255, 255, 0.16);
       outline: none;
     }
     .btn:hover::before, .btn:focus-visible::before { transform: translateX(0); }
     .btn:active { transform: translateY(0); }
+
+    @media (max-width: 430px) {
+      .overlay-card {
+        width: 100%;
+        padding-inline: 16px;
+      }
+
+      .controls {
+        grid-template-columns: 1fr;
+        gap: 5px;
+        text-align: center;
+      }
+
+      .controls-label {
+        margin-bottom: 5px;
+      }
+    }
+
+    @media (max-height: 620px) {
+      .overlay {
+        align-items: flex-start;
+      }
+
+      .overlay-card {
+        padding-block: 22px;
+      }
+
+      .overlay .sub {
+        margin-bottom: 16px;
+      }
+
+      .btn {
+        margin-top: 16px;
+      }
+
+      .controls {
+        margin-top: 16px;
+      }
+    }
 
     /* ---------- HUD: top bar with stats + bars + storm chip ---------- */
     #hud {
@@ -440,7 +535,7 @@
     <span class="overlay-card-corner br"></span>
 
     <p class="eyebrow">Surya &middot; arcade module 01</p>
-    <h1>ZENITH&nbsp;APPROACH</h1>
+    <h1 aria-label="Zenith Approach"><span>ZENITH</span><span>APPROACH</span></h1>
     <div class="sub">Survive the approach</div>
     <button class="btn" id="startBtn">Launch</button>
     <div class="controls" aria-label="Controls">
@@ -460,7 +555,7 @@
     <span class="overlay-card-corner br"></span>
 
     <p class="eyebrow">Telemetry &middot; mission report</p>
-    <h1>MISSION&nbsp;OVER</h1>
+    <h1 aria-label="Mission Over"><span>MISSION</span><span>OVER</span></h1>
     <div class="sub">Run terminated</div>
     <div class="score-line"><span>Score</span> <span id="oScore">0</span></div>
     <div class="score-line"><span>Best</span> <span id="oBest">0</span></div>
