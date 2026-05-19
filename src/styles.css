@@ -2252,113 +2252,122 @@ body.is-mobile .palette-button-container {
 
 .game-preview-asteroid {
     position: absolute;
-    width: 22px;
-    height: 22px;
+    left: 50%;
+    top: -20%;
+    width: 26px;
+    height: 26px;
+    margin-left: -13px;
     border-radius: 50%;
-    background:
-        radial-gradient(circle at 28% 28%, #c8c8c8 0%, #5e5e5e 45%, #141414 100%);
-    box-shadow:
-        inset -3px -3px 6px rgba(0, 0, 0, 0.55),
-        inset 2px 2px 3px rgba(255, 255, 255, 0.18);
+    pointer-events: none;
     will-change: transform, opacity;
+}
+.game-preview-asteroid-poly {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: radial-gradient(circle at 32% 30%, #c8c8c8 0%, #595959 48%, #141414 100%);
+    transform-origin: center;
+    will-change: transform, filter;
 }
 .game-preview-asteroid::after {
     content: '';
     position: absolute;
-    inset: -2px;
+    inset: -3px;
     border-radius: 50%;
     border: 1.5px solid rgba(255, 255, 255, 0.85);
-    box-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
+    box-shadow: 0 0 10px rgba(255, 255, 255, 0.45);
     opacity: 0;
     transform: scale(0.6);
     pointer-events: none;
 }
-.game-preview-asteroid--a {
-    left: 22%; width: 26px; height: 26px;
-    animation: gamePreviewAsteroidA 4.4s ease-out infinite;
+/* Three hand-tuned polygon silhouettes — each rock has a different,
+   jagged shape that mirrors the in-game canvas asteroids (~10–13
+   vertices with angular jitter and the occasional spike). */
+.game-preview-asteroid--a { width: 30px; height: 30px; margin-left: -15px;
+    animation: gamePreviewAsteroidLife 3.6s ease-out infinite; }
+.game-preview-asteroid--a .game-preview-asteroid-poly {
+    clip-path: polygon(50% 4%, 72% 8%, 88% 22%, 96% 44%, 90% 66%, 80% 84%, 58% 94%, 38% 96%, 18% 84%, 6% 64%, 2% 42%, 12% 22%, 28% 8%);
+    animation: gamePreviewAsteroidSpin 3.6s ease-out infinite;
 }
 .game-preview-asteroid--a::after {
-    animation: gamePreviewBlastRing 4.4s ease-out infinite;
-}
-.game-preview-asteroid--b {
-    left: 50%; width: 18px; height: 18px;
-    animation: gamePreviewAsteroidB 4.4s ease-out 1.45s infinite;
-}
-.game-preview-asteroid--b::after {
-    animation: gamePreviewBlastRing 4.4s ease-out 1.45s infinite;
-}
-.game-preview-asteroid--c {
-    left: 76%; width: 22px; height: 22px;
-    animation: gamePreviewAsteroidC 4.4s ease-out 2.9s infinite;
-}
-.game-preview-asteroid--c::after {
-    animation: gamePreviewBlastRing 4.4s ease-out 2.9s infinite;
+    animation: gamePreviewBlastRing 3.6s ease-out infinite;
 }
 
-@keyframes gamePreviewAsteroidA {
-    0%   { top: -16%; transform: rotate(0deg) scale(1); opacity: 0; filter: brightness(1); }
-    8%   { opacity: 1; }
-    55%  { top: 46%;  transform: rotate(150deg) scale(1); opacity: 1; filter: brightness(1); }
-    60%  { top: 46%;  transform: rotate(155deg) scale(1.45); opacity: 1; filter: brightness(2.4) blur(0.5px); }
-    72%  { top: 46%;  transform: rotate(180deg) scale(0.05); opacity: 0; filter: brightness(1) blur(0); }
-    100% { top: 46%;  transform: rotate(180deg) scale(0); opacity: 0; }
+.game-preview-asteroid--b { width: 22px; height: 22px; margin-left: -11px;
+    animation: gamePreviewAsteroidLife 3.6s ease-out 1.2s infinite; }
+.game-preview-asteroid--b .game-preview-asteroid-poly {
+    clip-path: polygon(48% 4%, 68% 6%, 86% 18%, 96% 38%, 92% 58%, 80% 78%, 56% 92%, 36% 88%, 16% 78%, 4% 56%, 8% 32%, 24% 14%);
+    animation: gamePreviewAsteroidSpin 3.6s ease-out 1.2s infinite;
 }
-@keyframes gamePreviewAsteroidB {
-    0%   { top: -22%; transform: rotate(0deg) scale(1); opacity: 0; filter: brightness(1); }
+.game-preview-asteroid--b::after {
+    animation: gamePreviewBlastRing 3.6s ease-out 1.2s infinite;
+}
+
+.game-preview-asteroid--c { width: 28px; height: 28px; margin-left: -14px;
+    animation: gamePreviewAsteroidLife 3.6s ease-out 2.4s infinite; }
+.game-preview-asteroid--c .game-preview-asteroid-poly {
+    clip-path: polygon(46% 2%, 64% 10%, 80% 4%, 92% 24%, 86% 42%, 96% 58%, 82% 78%, 64% 92%, 44% 96%, 24% 88%, 10% 74%, 4% 54%, 12% 38%, 6% 22%, 24% 8%);
+    animation: gamePreviewAsteroidSpin 3.6s ease-out 2.4s infinite;
+}
+.game-preview-asteroid--c::after {
+    animation: gamePreviewBlastRing 3.6s ease-out 2.4s infinite;
+}
+
+@keyframes gamePreviewAsteroidLife {
+    0%   { top: -20%; opacity: 0; }
     10%  { opacity: 1; }
-    55%  { top: 50%;  transform: rotate(-140deg) scale(1); opacity: 1; filter: brightness(1); }
-    60%  { top: 50%;  transform: rotate(-148deg) scale(1.45); opacity: 1; filter: brightness(2.4) blur(0.5px); }
-    72%  { top: 50%;  transform: rotate(-170deg) scale(0.05); opacity: 0; filter: brightness(1) blur(0); }
-    100% { top: 50%;  transform: rotate(-170deg) scale(0); opacity: 0; }
+    55%  { top: 48%;  opacity: 1; }
+    60%  { top: 48%;  opacity: 1; }
+    72%  { top: 48%;  opacity: 0; }
+    100% { top: 48%;  opacity: 0; }
 }
-@keyframes gamePreviewAsteroidC {
-    0%   { top: -10%; transform: rotate(0deg) scale(1); opacity: 0; filter: brightness(1); }
-    8%   { opacity: 1; }
-    55%  { top: 44%;  transform: rotate(180deg) scale(1); opacity: 1; filter: brightness(1); }
-    60%  { top: 44%;  transform: rotate(188deg) scale(1.45); opacity: 1; filter: brightness(2.4) blur(0.5px); }
-    72%  { top: 44%;  transform: rotate(210deg) scale(0.05); opacity: 0; filter: brightness(1) blur(0); }
-    100% { top: 44%;  transform: rotate(210deg) scale(0); opacity: 0; }
+
+@keyframes gamePreviewAsteroidSpin {
+    0%   { transform: rotate(0deg) scale(1);     filter: brightness(1); }
+    55%  { transform: rotate(160deg) scale(1);   filter: brightness(1); }
+    60%  { transform: rotate(170deg) scale(1.45); filter: brightness(2.4) blur(0.5px); }
+    72%  { transform: rotate(190deg) scale(0);   filter: brightness(1) blur(0); }
+    100% { transform: rotate(190deg) scale(0);   filter: brightness(1); }
 }
 @keyframes gamePreviewBlastRing {
     0%, 56%  { opacity: 0; transform: scale(0.6); }
-    60%      { opacity: 1; transform: scale(1.4); }
-    72%      { opacity: 0; transform: scale(2.6); }
-    100%     { opacity: 0; transform: scale(2.6); }
+    60%      { opacity: 1; transform: scale(1.5); }
+    72%      { opacity: 0; transform: scale(2.8); }
+    100%     { opacity: 0; transform: scale(2.8); }
 }
 
 .game-preview-bullet {
     position: absolute;
     width: 2px;
-    height: 8px;
+    height: 9px;
     background: linear-gradient(180deg, rgba(255, 255, 255, 0), #fff);
     border-radius: 1px;
 }
-.game-preview-bullet--a { left: 48%; animation: gamePreviewBullet 1.1s linear infinite; }
-.game-preview-bullet--b { left: 52%; animation: gamePreviewBullet 1.1s linear 0.55s infinite; }
+.game-preview-bullet--a { left: calc(50% - 4px); animation: gamePreviewBullet 0.95s linear infinite; }
+.game-preview-bullet--b { left: calc(50% + 2px); animation: gamePreviewBullet 0.95s linear 0.5s infinite; }
 @keyframes gamePreviewBullet {
-    0%   { bottom: 20%; opacity: 0; }
-    12%  { opacity: 1; }
-    88%  { opacity: 1; }
-    100% { bottom: 100%; opacity: 0; }
+    0%   { bottom: 22%; opacity: 0; }
+    14%  { opacity: 1; }
+    78%  { bottom: 50%; opacity: 1; }
+    100% { bottom: 52%; opacity: 0; }
 }
 
 .game-preview-ship {
     position: absolute;
     left: 50%;
-    bottom: 8%;
+    bottom: 10%;
     transform: translateX(-50%);
     width: 38px;
     height: 48px;
     filter: drop-shadow(0 0 8px rgba(255, 255, 255, 0.25));
-    animation: gamePreviewShip 4.4s ease-in-out infinite;
+    animation: gamePreviewShip 3.6s ease-in-out infinite;
 }
 .game-preview-ship svg { display: block; }
 @keyframes gamePreviewShip {
-    0%   { transform: translate(-50%, 0) rotate(0deg); }
-    25%  { transform: translate(-110%, -4px) rotate(-8deg); }
-    50%  { transform: translate(-50%, 0) rotate(0deg); }
-    75%  { transform: translate(10%, -4px) rotate(8deg); }
-    100% { transform: translate(-50%, 0) rotate(0deg); }
+    0%, 100% { transform: translate(-50%, 0)    rotate(0deg); }
+    25%      { transform: translate(-58%, -2px) rotate(-3deg); }
+    50%      { transform: translate(-50%, 0)    rotate(0deg); }
+    75%      { transform: translate(-42%, -2px) rotate(3deg); }
 }
 
 .game-preview-hud {
