@@ -63,8 +63,6 @@
       height: 100%;
     }
 
-    /* ---------- Overlays: start screen + mission-over screen ----------
-       Monochrome HUD panel with scan lines, grid glow, and wrap-safe titles. */
     .overlay {
       position: fixed;
       inset: 0;
@@ -243,7 +241,6 @@
       50%      { text-shadow: 0 0 16px rgba(255, 255, 255, 0.7); }
     }
 
-    /* ---------- Controls cheat-sheet on the start screen ---------- */
     .controls {
       display: grid;
       grid-template-columns: minmax(108px, auto) 1fr;
@@ -275,7 +272,6 @@
       color: var(--s-fg-tertiary);
     }
 
-    /* ---------- Launch / Retry button ---------- */
     .btn {
       position: relative;
       display: inline-flex;
@@ -360,7 +356,6 @@
       }
     }
 
-    /* ---------- HUD: top bar with stats + bars + storm chip ---------- */
     #hud {
       position: fixed;
       top: 0;
@@ -477,10 +472,6 @@
       50%      { box-shadow: 0 0 12px rgba(255, 255, 255, 0.35); }
     }
 
-    /* ---------- Bottom hint ----------
-       Desktop-only: brief reminder of controls. On touch, the on-screen
-       buttons + drag-to-move are self-evident and the hint is hidden
-       to avoid overlap with the action buttons. */
     #mobile-hint {
       position: fixed;
       bottom: clamp(12px, 3vh, 28px);
@@ -502,7 +493,6 @@
     #mobile-hint.hide { opacity: 0; }
     body.touch #mobile-hint { display: none; }
 
-    /* ---------- Compact HUD on small screens ---------- */
     @media (max-width: 540px) {
       #hud {
         padding: 10px 12px;
@@ -524,11 +514,6 @@
       #hud .meter-label { font-size: 0.62em; }
     }
 
-    /* ---------- Touch controls (mobile / tablet) ----------
-       Focus + Blast live in the bottom-right corner. Firing is implicit
-       (dragging or holding on the canvas fires automatically), so there
-       is no fire button. Container is pointer-events:none, so taps
-       between buttons still fall through for drag-to-move. */
     #touch-controls {
       position: fixed;
       inset: auto 0 0 0;
@@ -649,13 +634,9 @@
       #touch-controls { gap: 8px; padding: 10px; }
     }
 
-    /* ---------- Cursor swap by device class ---------- */
     body.touch canvas { cursor: default; }
     body.no-touch canvas { cursor: crosshair; }
 
-    /* ---------- Pause control ----------
-       Sits in the top-center between the two HUD columns so it never
-       overlaps the score block on the left or the meters on the right. */
     #pauseBtn {
       position: fixed;
       top: clamp(10px, 2vh, 18px);
@@ -709,7 +690,6 @@
       }
     }
 
-    /* ---------- Pause overlay actions row ---------- */
     .pause-actions {
       display: flex;
       flex-wrap: wrap;
@@ -737,7 +717,6 @@
         0 12px 36px rgba(255, 255, 255, 0.10);
     }
 
-    /* ---------- Overlay branding ghost — subtle backdrop glyph ---------- */
     .overlay-card-ghost {
       position: absolute;
       inset: 0;
@@ -761,12 +740,10 @@
       z-index: 1;
     }
 
-    /* Inline icon decoration for action buttons on touch cheat-sheet */
     .controls-key.touch {
       letter-spacing: 0.18em;
     }
 
-    /* Score penalty highlight on the score line during a run */
     @keyframes scoreLossPulse {
       0%   { color: var(--s-fg); }
       40%  { color: rgba(255, 170, 170, 1); }
@@ -847,12 +824,13 @@
     <div class="score-line muted"><span>Max Combo</span> <span id="oMaxCombo">0</span></div>
     <div class="score-line muted"><span>Rank</span> <span id="oRank">D</span></div>
     <div class="score-line new-best" id="oNewBest" style="display:none">&raquo; new record &laquo;</div>
-    <button class="btn" id="retryBtn">Retry</button>
+    <div class="pause-actions">
+      <button class="btn" id="retryBtn">Retry</button>
+      <button class="btn ghost" id="menuBtn">Main Menu</button>
+    </div>
   </div>
 </div>
 
-<!-- Touch action buttons. Fire is implicit (dragging/holding the ship fires).
-     Focus + Blast remain as on-screen buttons. -->
 <div id="touch-controls" aria-label="Touch controls">
   <button class="touch-btn focus-btn" id="btnFocus" type="button" aria-label="Focus">
     <span class="touch-btn-glyph">&#9678;</span>
@@ -864,14 +842,12 @@
   </button>
 </div>
 
-<!-- Pause control: top-right corner during a run. -->
 <button id="pauseBtn" type="button" aria-label="Pause" title="Pause (Esc)">
   <span class="pause-glyph" aria-hidden="true">
     <span></span><span></span>
   </span>
 </button>
 
-<!-- Pause overlay -->
 <div class="overlay hidden" id="pauseScreen">
   <div class="overlay-card">
     <span class="overlay-card-corner tl"></span>
@@ -1049,16 +1025,136 @@ function spawnRadialBurst(x, y, count, speed) {
 
 const ET = { ASTEROID: 0, SPEEDER: 1, TANK: 2, SHOOTER: 3 };
 
-function pickEnemyType() {
-  const r = Math.random();
-  if (level >= 4 && r < 0.18) return ET.SHOOTER;
-  if (level >= 3 && r < 0.30) return ET.TANK;
-  if (level >= 2 && r < 0.50) return ET.SPEEDER;
-  return ET.ASTEROID;
+const director = {
+  scoreAtLast: 0,
+  intervalTimer: 0,
+  damageTimer: 0,
+  performance: 0.4,
+  spawnCooldown: 1200,
+  recentTypes: [],
+  formationTimer: 22000,
+};
+
+function resetDirector() {
+  director.scoreAtLast = 0;
+  director.intervalTimer = 0;
+  director.damageTimer = 9999;
+  director.performance = 0.4;
+  director.spawnCooldown = 1200;
+  director.recentTypes.length = 0;
+  director.formationTimer = 22000;
 }
 
+function updateDirector(dt) {
+  director.damageTimer += dt;
+  director.intervalTimer += dt;
+  if (director.intervalTimer >= 2500) {
+    const scoreGain = Math.max(0, score - director.scoreAtLast);
+    const scoreRate = scoreGain / 2.5;
+    const noDmgBonus = Math.min(director.damageTimer / 14000, 0.30);
+    const comboBonus = Math.min(combo / 25, 0.25);
+    const hpPenalty  = (ship.maxHp - ship.hp) * 0.12;
+    let perf = scoreRate / 280 + noDmgBonus + comboBonus - hpPenalty;
+    perf = Math.max(0, Math.min(1, perf));
+    director.performance = director.performance * 0.6 + perf * 0.4;
+    director.scoreAtLast = score;
+    director.intervalTimer = 0;
+  }
+}
+
+function rollSpawnInterval() {
+  const levelFactor = Math.max(0.55, 1 - (level - 1) * 0.05);
+  const perfFactor = 1.25 - director.performance * 0.60;
+  const stormFactor = stormActive ? 0.80 : 1.0;
+  const jitter = 0.85 + Math.random() * 0.30;
+  const ms = 2200 * levelFactor * perfFactor * stormFactor * jitter;
+  return Math.max(800, ms);
+}
+
+function pickEnemyType() {
+  const perf = director.performance;
+  const weights = {};
+  weights[ET.ASTEROID] = 1.00;
+  weights[ET.SPEEDER]  = level >= 2 ? (0.30 + perf * 0.40) : 0;
+  weights[ET.TANK]     = level >= 3 ? (0.20 + perf * 0.20) : 0;
+  weights[ET.SHOOTER]  = level >= 4 ? (0.15 + perf * 0.25) : 0;
+
+  const recent = director.recentTypes;
+  if (recent.length >= 3) {
+    const last = recent.slice(-3);
+    if (last[0] === last[1] && last[1] === last[2]) {
+      weights[last[0]] *= 0.18;
+    }
+  }
+
+  let total = 0;
+  for (const k in weights) total += weights[k];
+  let r = Math.random() * total;
+  let chosen = ET.ASTEROID;
+  for (const k in weights) {
+    r -= weights[k];
+    if (r <= 0) { chosen = +k; break; }
+  }
+  director.recentTypes.push(chosen);
+  if (director.recentTypes.length > 5) director.recentTypes.shift();
+  return chosen;
+}
+
+function pickSafeSpawnX(sz) {
+  const shipX = ship.x;
+  const safeZone = Math.max(80, ship.w * 4);
+  for (let i = 0; i < 6; i++) {
+    const x = sz + Math.random() * (W - sz * 2);
+    if (Math.abs(x - shipX) > safeZone) return x;
+  }
+  return shipX < W * 0.5
+    ? Math.min(W - sz, W - sz - 30 - Math.random() * 80)
+    : Math.max(sz, sz + 30 + Math.random() * 80);
+}
+
+function activeEnemyCount() {
+  let n = 0;
+  for (let i = 0; i < enemies.length; i++) if (enemies[i].active) n++;
+  return n;
+}
+
+function trySpawnFormation() {
+  const live = activeEnemyCount();
+  if (live > 4) return false;
+  if (ship.hp <= 1) return false;
+
+  const choice = Math.random();
+  const count = 3;
+  if (choice < 0.34) {
+    const centerX = clamp01(0.2 + Math.random() * 0.6) * W;
+    for (let i = 0; i < count; i++) {
+      const offset = (i - 1) * 90;
+      const yOff = Math.abs(i - 1) * 60;
+      createEnemy(ET.ASTEROID, centerX + offset, -40 - yOff);
+    }
+  } else if (choice < 0.68) {
+    const gap = (W - 120) / 4;
+    for (let i = 0; i < count; i++) {
+      const x = 60 + gap * (i + 1);
+      const type = (i === 1 && level >= 2) ? ET.SPEEDER : ET.ASTEROID;
+      createEnemy(type, x, -50 - Math.random() * 30);
+    }
+  } else {
+    const centerX = clamp01(0.25 + Math.random() * 0.5) * W;
+    for (let i = 0; i < count; i++) {
+      createEnemy(ET.ASTEROID,
+        centerX + (Math.random() - 0.5) * 110,
+        -40 - Math.random() * 70);
+    }
+  }
+  return true;
+}
+
+function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+
 const enemies = [];
-function createEnemy(forceType) {
+function createEnemy(forceType, forceX, forceY) {
+  if (enemies.length >= MAX_ENEMIES) return;
   const type = forceType !== undefined ? forceType : pickEnemyType();
   let sz, spd, hp, rot, drift, shootInterval = 0;
   const eliteChance = Math.min(0.12 + level * 0.006, 0.28);
@@ -1103,9 +1199,12 @@ function createEnemy(forceType) {
     const r = sz * (type === ET.SHOOTER ? (i % 2 === 0 ? 1 : 0.5) : (0.7 + Math.random() * 0.3));
     pts.push({ x: Math.cos(a) * r, y: Math.sin(a) * r });
   }
-  const x = Math.random() * (W - sz * 2) + sz;
+  const x = forceX !== undefined
+    ? Math.max(sz, Math.min(W - sz, forceX))
+    : pickSafeSpawnX(sz);
+  const y = forceY !== undefined ? forceY : -sz * 2;
   enemies.push({
-    x, y: -sz * 2, sz, spd, angle: 0, rot, pts, hp, maxHp: hp,
+    x, y, sz, spd, angle: 0, rot, pts, hp, maxHp: hp,
     flash: 0, active: true, drift, type,
     shootTimer: shootInterval, shootInterval,
     nearMissed: false, elite
@@ -1167,7 +1266,7 @@ const ship = {
 
 function drawShip() {
   const { x, y, w, h, invuln } = ship;
-  if (invuln > 0 && Math.floor(invuln / 80) % 2 === 0) return; // blink
+  if (invuln > 0 && Math.floor(invuln / 80) % 2 === 0) return;
 
   ctx.globalAlpha = 0.4;
   for (let i = ship.trail.length - 1; i >= 0; i--) {
@@ -1245,8 +1344,6 @@ function drawShip() {
 let gameActive = false;
 let score = 0;
 let level = 1;
-// Rebranded from "Void Runner" → "Zenith Approach". One-shot migration of
-// existing local high scores so returning players don't lose progress.
 const BEST_KEY = 'zenithApproachBest';
 const LEGACY_BEST_KEY = 'voidRunnerBest';
 let bestScore = 0;
@@ -1263,7 +1360,6 @@ let gameSpeed = 1;
 let blastCharge = 100;
 let blastCooldown = 0;
 let shakeX = 0, shakeY = 0, shakeDur = 0;
-let spawnTimer = 0;
 let combo = 0;
 let comboTimer = 0;
 let maxCombo = 0;
@@ -1345,8 +1441,6 @@ function onPointerStart(ex, ey, isSecondary) {
     rightPointerDown = true;
   } else {
     pointerDown = true;
-    // Touch + desktop both fire on a fresh press, then the hold-fire
-    // loop takes over for sustained autofire while the finger stays down.
     if (gameActive) fireWeapon();
   }
 }
@@ -1377,9 +1471,6 @@ window.addEventListener('mouseup', e => {
 });
 cvs.addEventListener('contextmenu', e => e.preventDefault());
 
-// Touch movement on the canvas. Dragging or holding the ship also fires —
-// Focus + Blast are still on dedicated buttons, but Fire is implicit so
-// the gameplay feels continuous without needing a thumb on a Fire pad.
 cvs.addEventListener('touchstart', e => {
   e.preventDefault();
   const t = e.touches[0];
@@ -1402,12 +1493,6 @@ window.addEventListener('keydown', e => {
 });
 window.addEventListener('keyup', e => { keys[e.code] = false; });
 
-// ---------------------------------------------------------------
-// Device detection — combine UA, touch capability, and pointer media.
-// `isMobile` drives the on-screen control overlay and cheat-sheet.
-// We re-evaluate on resize so iPad / hybrid devices that switch modes
-// (e.g., keyboard attach / desktop-mode toggle) get the right UI.
-// ---------------------------------------------------------------
 const TOUCH_UA_RE = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile|Tablet|Silk/i;
 function detectTouchDevice() {
   const ua = navigator.userAgent || '';
@@ -1431,8 +1516,6 @@ function updateHint() {
 }
 updateHint();
 
-// Dynamic controls cheat-sheet on the start screen — shows the right
-// bindings for the detected input mode.
 const cheatSheetEl = document.getElementById('controlsCheatSheet');
 function renderCheatSheet() {
   if (!cheatSheetEl) return;
@@ -1455,10 +1538,7 @@ function renderCheatSheet() {
 renderCheatSheet();
 
 const touchControlsEl = document.getElementById('touch-controls');
-// Controls stay hidden until a run starts — the Launch modal is the
-// only thing the player interacts with on the start screen.
 
-// Re-evaluate detection on viewport changes (orientation, window swap).
 let resizeDetectTimer = 0;
 window.addEventListener('resize', () => {
   clearTimeout(resizeDetectTimer);
@@ -1468,7 +1548,6 @@ window.addEventListener('resize', () => {
       isMobile = next;
       document.body.classList.toggle('touch', isMobile);
       document.body.classList.toggle('no-touch', !isMobile);
-      // Only show controls during an active run.
       touchControlsEl.classList.toggle('visible', isMobile && gameActive);
       renderCheatSheet();
       updateHint();
@@ -1476,15 +1555,10 @@ window.addEventListener('resize', () => {
   }, 200);
 });
 
-// ---------------------------------------------------------------
-// Touch action buttons — Blast / Focus.
-// Firing is canvas-driven (drag/hold), so there's no fire button.
-// Buttons have pointer-events:auto; their container is none, so taps
-// between them still reach the canvas for drag-to-move.
-// ---------------------------------------------------------------
 const btnBlast  = document.getElementById('btnBlast');
 const btnFocus  = document.getElementById('btnFocus');
-let touchFocusHeld = false;
+const TOUCH_FOCUS_MS = 1500;
+let touchFocusRemaining = 0;
 
 function bindTouchButton(el, onDown, onUp) {
   const press = (e) => {
@@ -1505,7 +1579,6 @@ function bindTouchButton(el, onDown, onUp) {
   el.addEventListener('mousedown', press);
   el.addEventListener('mouseup', release);
   el.addEventListener('mouseleave', release);
-  // Prevent the synthesized click from causing focus jumps.
   el.addEventListener('click', e => e.preventDefault());
 }
 
@@ -1514,8 +1587,14 @@ bindTouchButton(btnBlast,
   null
 );
 bindTouchButton(btnFocus,
-  () => { touchFocusHeld = true; },
-  () => { touchFocusHeld = false; }
+  () => {
+    if (!gameActive || gamePaused) return;
+    if (touchFocusRemaining > 0) return;
+    if (focusCharge < 8) return;
+    touchFocusRemaining = TOUCH_FOCUS_MS;
+    playTone(720, 0.05, 'sine', 0.04);
+  },
+  null
 );
 
 function getPhaseScoreMultiplier() {
@@ -1605,7 +1684,6 @@ function updateHUD() {
   if (score !== lastScoreShown) {
     if (score < lastScoreShown) {
       hScoreEl.classList.remove('score-loss');
-      // Force reflow so the animation restarts on consecutive losses.
       void hScoreEl.offsetWidth;
       hScoreEl.classList.add('score-loss');
     }
@@ -1630,7 +1708,6 @@ function updateHUD() {
   hStormEl.textContent = stormActive ? 'Zenith Surge · ×1.5' : 'Calm';
   hStormEl.classList.toggle('is-storm', stormActive);
 
-  // Mirror charge / state onto the on-screen touch buttons.
   if (isMobile) {
     btnBlast.style.setProperty('--charge', Math.round(blastCharge));
     btnBlast.classList.toggle('ready', blastCharge >= 100);
@@ -1646,19 +1723,6 @@ function updateHUD() {
 const startScreen = document.getElementById('startScreen');
 const overScreen  = document.getElementById('overScreen');
 
-// ===================================================================
-// BACKGROUND MUSIC — Zenith Approach
-// ===================================================================
-// Independent of the Web Audio API (which still drives all SFX).
-// `playBgm()` is invoked from inside startGame(), which itself is called
-// SYNCHRONOUSLY from the Launch/Retry click handler — that user gesture
-// satisfies the browser autoplay policy, so `bgm.play()` resolves cleanly
-// in every modern browser that supports MP3 decoding.
-//
-// Fallback: any `error` on the element OR a rejected play() Promise flips
-// `bgmAvailable` to false, after which every BGM call is a silent no-op.
-// The game continues to play with SFX only. No UI surface for the music
-// state — the player never sees a music control, never has to interact.
 const bgm = document.getElementById('bgm');
 const BGM_TARGET_VOL = 0.5;
 let bgmAvailable = !!bgm;
@@ -1689,7 +1753,6 @@ function fadeBgmTo(target, duration) {
 
 function playBgm() {
   if (!bgmAvailable || !bgm) return;
-  // Restart from the top on every new run — arcade convention.
   try { bgm.currentTime = 0; } catch (_) {}
   try { bgm.volume = 0; } catch (_) {}
   let p;
@@ -1709,13 +1772,11 @@ function stopBgm() {
 
 document.getElementById('startBtn').addEventListener('click', () => { ensureAudio(); startGame(); });
 document.getElementById('retryBtn').addEventListener('click', () => { ensureAudio(); startGame(); });
+document.getElementById('menuBtn').addEventListener('click', () => {
+  overScreen.classList.add('hidden');
+  startScreen.classList.remove('hidden');
+});
 
-// ===================================================================
-// PAUSE — Esc shortcut or the on-screen pause button.
-// While paused, the simulation freezes (the loop draws nothing new and
-// skips physics), music fades out, the on-screen action buttons hide,
-// and a modal overlay surfaces Resume / Quit.
-// ===================================================================
 let gamePaused = false;
 const pauseScreen = document.getElementById('pauseScreen');
 const pauseBtn = document.getElementById('pauseBtn');
@@ -1723,19 +1784,16 @@ const pauseBtn = document.getElementById('pauseBtn');
 function pauseGame() {
   if (!gameActive || gamePaused) return;
   gamePaused = true;
-  // Snapshot run stats into the pause panel.
   document.getElementById('pScore').textContent = score;
   document.getElementById('pLevel').textContent = level;
   document.getElementById('pTime').textContent = formatMs(currentRunMs);
   pauseScreen.classList.remove('hidden');
   pauseBtn.classList.remove('visible');
   touchControlsEl.classList.remove('visible');
-  // Release any held buttons so resuming starts from a clean state.
   pointerDown = false; rightPointerDown = false; multiTouchHold = false;
-  touchFocusHeld = false; holdFireTimer = 0;
+  touchFocusRemaining = 0; holdFireTimer = 0;
   btnBlast.classList.remove('active');
   btnFocus.classList.remove('active');
-  // Fade music out smoothly so the pause feels intentional.
   if (bgmAvailable && bgm) { try { fadeBgmTo(0, 250); } catch (_) {} }
   playTone(520, 0.06, 'sine', 0.05);
 }
@@ -1746,19 +1804,19 @@ function resumeGame() {
   pauseScreen.classList.add('hidden');
   pauseBtn.classList.add('visible');
   if (isMobile) touchControlsEl.classList.add('visible');
-  // Drop input state so a player who paused mid-drag doesn't get a
-  // surprise burst on resume.
   hasInput = false;
   if (bgmAvailable && bgm) {
-    try { bgm.play(); fadeBgmTo(BGM_TARGET_VOL, 400); } catch (_) {}
+    try {
+      const p = bgm.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+      fadeBgmTo(BGM_TARGET_VOL, 400);
+    } catch (_) {}
   }
   playTone(880, 0.06, 'sine', 0.05);
   prev = performance.now();
 }
 
 function quitToMenu() {
-  // Cleanly terminate the run from the pause menu and surface the
-  // mission-over panel (same flow as a natural game-over).
   if (!gameActive) return;
   gamePaused = false;
   pauseScreen.classList.add('hidden');
@@ -1777,8 +1835,6 @@ window.addEventListener('keydown', e => {
   }
 });
 
-// Pause automatically if the tab is hidden — politeness for background
-// tabs and a fix for sound continuing when the user switches away.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && gameActive && !gamePaused) pauseGame();
 });
@@ -1796,7 +1852,6 @@ function startGame() {
   hasInput = false;
   blastCharge = 100; blastCooldown = 0;
   combo = 0; comboTimer = 0; maxCombo = 0;
-  spawnTimer = 0;
   enemies.length = 0; pickups.length = 0;
   bActive.fill(0); bvx.fill(0); bulletCount = 0;
   pActive.fill(0);
@@ -1807,6 +1862,7 @@ function startGame() {
   fireCooldown = 0; holdFireTimer = 0;
   rapidFireTimer = 0; spreadShotTimer = 0; shieldTimer = 0;
   focusCharge = MAX_FOCUS; focusActive = false;
+  touchFocusRemaining = 0;
   nearMissFlash = 0; nearMissCount = 0;
   escapeCount = 0; escapeFlash = 0;
   lastScoreShown = 0;
@@ -1816,6 +1872,7 @@ function startGame() {
   stormAnnounceTimer = 1200;
   stormAnnounceText = 'SYSTEM ONLINE';
   floats.length = 0;
+  resetDirector();
 
   gamePaused = false;
   startScreen.classList.add('hidden');
@@ -1827,8 +1884,6 @@ function startGame() {
   initStars();
   updateHUD();
 
-  // Music starts inside the same synchronous click chain as the gesture,
-  // so the autoplay policy is satisfied. Failures are silent (see playBgm).
   playBgm();
 
   setTimeout(() => { hintEl.classList.add('hide'); }, 4000);
@@ -1858,8 +1913,7 @@ function endGame() {
   hudEl.style.display = 'none';
   pauseBtn.classList.remove('visible');
   touchControlsEl.classList.remove('visible');
-  // Clear held button state so a long-press doesn't carry into the next run.
-  touchFocusHeld = false;
+  touchFocusRemaining = 0;
   btnBlast.classList.remove('active');
   btnFocus.classList.remove('active');
 }
@@ -1871,8 +1925,6 @@ function loop(ts) {
   const dt = Math.min(ts - prev, 40);
   prev = ts;
 
-  // While paused, freeze the simulation but keep the canvas painted so
-  // the overlay sits over the last frame instead of a blank screen.
   if (gamePaused) {
     ctx.fillStyle = 'rgba(0,0,0,0.32)';
     ctx.fillRect(0, 0, W, H);
@@ -1881,10 +1933,18 @@ function loop(ts) {
 
   if (gameActive) currentRunMs += dt;
 
-  const wantsFocus = gameActive && (keys['ShiftLeft'] || keys['ShiftRight'] || rightPointerDown || multiTouchHold || touchFocusHeld);
+  if (touchFocusRemaining > 0) {
+    touchFocusRemaining = Math.max(0, touchFocusRemaining - dt);
+  }
+  const touchFocusActive = touchFocusRemaining > 0;
+  const wantsFocus = gameActive && (
+    keys['ShiftLeft'] || keys['ShiftRight'] || rightPointerDown ||
+    multiTouchHold || touchFocusActive
+  );
   if (wantsFocus && focusCharge > 0) {
     focusActive = true;
     focusCharge = Math.max(0, focusCharge - FOCUS_DRAIN_RATE * dt / 1000);
+    if (focusCharge === 0 && touchFocusRemaining > 0) touchFocusRemaining = 0;
   } else {
     focusActive = false;
     focusCharge = Math.min(MAX_FOCUS, focusCharge + FOCUS_RECOVER_RATE * dt / 1000);
@@ -1970,7 +2030,6 @@ function loop(ts) {
   }
   if (fireCooldown > 0) fireCooldown -= simDt;
 
-  // Auto-fire while holding pointer (works for both mouse and touch).
   if (pointerDown && gameActive) {
     holdFireTimer += simDt;
     const rate = rapidFireTimer > 0 ? HOLD_FIRE_RATE * 0.5 : HOLD_FIRE_RATE;
@@ -1981,12 +2040,21 @@ function loop(ts) {
   if (spreadShotTimer > 0) spreadShotTimer -= simDt;
   if (shieldTimer > 0) shieldTimer -= simDt;
 
-  const spawnRate = Math.max(1600 - level * 140, 350) * (stormActive ? 0.78 : 1);
-  spawnTimer += simDt;
-  const maxAlive = 6 + level * 1.5 + (stormActive ? 2 : 0);
-  if (spawnTimer >= spawnRate && enemies.filter(e => e.active).length < maxAlive) {
-    spawnTimer = 0;
+  updateDirector(dt);
+  const maxAlive = Math.floor(5 + level * 1.2 + (stormActive ? 2 : 0));
+  director.spawnCooldown -= simDt;
+  if (director.spawnCooldown <= 0 && activeEnemyCount() < maxAlive) {
+    director.spawnCooldown = rollSpawnInterval();
     createEnemy();
+  }
+  director.formationTimer -= simDt;
+  if (director.formationTimer <= 0) {
+    if (level >= 2 && trySpawnFormation()) {
+      director.formationTimer = 26000 + Math.random() * 12000;
+      director.spawnCooldown = Math.max(director.spawnCooldown, 1400);
+    } else {
+      director.formationTimer = 6000;
+    }
   }
 
   ctx.fillStyle = '#fff';
@@ -2018,6 +2086,7 @@ function loop(ts) {
       if (dx * dx + dy * dy < (ship.w * 0.6) * (ship.w * 0.6)) {
         ebActive[i] = 0;
         ship.hp--;
+        director.damageTimer = 0;
         ship.invuln = 1500;
         shake(6, 200);
         spawnParticles(ship.x, ship.y, 8, 2, 250);
@@ -2048,9 +2117,6 @@ function loop(ts) {
     }
 
     if (e.y > H + e.sz * 2) {
-      // Enemy escaped past the ship and off the bottom of the screen.
-      // Penalize: deduct points (scaled by enemy threat), break combo,
-      // flash the bottom edge, play a low cue. Score never goes below 0.
       let basePenalty = 12 + Math.floor(e.sz);
       if (e.type === ET.TANK) basePenalty = Math.round(basePenalty * 1.6);
       else if (e.type === ET.SHOOTER) basePenalty = Math.round(basePenalty * 1.4);
@@ -2171,6 +2237,7 @@ function loop(ts) {
       const hitDist = e.sz * 0.7 + ship.w * 0.5;
       if (dx * dx + dy * dy < hitDist * hitDist) {
         ship.hp--;
+        director.damageTimer = 0;
         ship.invuln = 1500;
         shake(8, 300);
         spawnParticles(ship.x, ship.y, 10, 2, 300);
