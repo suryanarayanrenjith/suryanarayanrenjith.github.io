@@ -486,8 +486,194 @@
       pointer-events: none;
       opacity: 1;
       transition: opacity 1s ease;
+      text-align: center;
+      padding: 0 24px;
+      max-width: 90vw;
     }
     #mobile-hint.hide { opacity: 0; }
+
+    /* ---------- Compact HUD on small screens ---------- */
+    @media (max-width: 540px) {
+      #hud {
+        padding: 10px 12px;
+        font-size: clamp(.62rem, 2.6vw, .72rem);
+      }
+      #hud .col { gap: 3px; }
+      #hud .meter { margin-top: 2px; }
+      .blast-bar { width: clamp(64px, 22vw, 100px); height: 2px; }
+      .life-pip { width: 10px; height: 4px; }
+      #hStorm {
+        font-size: 0.58em;
+        padding: 1px 7px;
+        margin-top: 4px;
+      }
+    }
+    @media (max-width: 380px) {
+      #hud .row { gap: 4px; }
+      #hud .row .label { font-size: 0.68em; letter-spacing: 0.12em; }
+      #hud .meter-label { font-size: 0.62em; }
+    }
+
+    /* ---------- Touch controls (mobile / tablet) ----------
+       Three buttons in the bottom-right corner: Focus, Blast, Fire.
+       The container is pointer-events:none, so taps between buttons
+       still reach the canvas for drag-to-move. Each button uses a
+       conic-gradient ring to visualize charge / cooldown. */
+    #touch-controls {
+      position: fixed;
+      inset: auto 0 0 0;
+      z-index: 7;
+      display: none;
+      justify-content: flex-end;
+      align-items: flex-end;
+      gap: clamp(10px, 2.6vw, 16px);
+      padding: clamp(14px, 3.5vw, 26px) clamp(14px, 4vw, 28px);
+      pointer-events: none;
+      transition: opacity 0.35s ease;
+    }
+    #touch-controls.visible { display: flex; }
+    #touch-controls.dim { opacity: 0.35; }
+
+    .touch-btn {
+      --charge: 100;
+      position: relative;
+      pointer-events: auto;
+      width: clamp(58px, 14.5vw, 78px);
+      height: clamp(58px, 14.5vw, 78px);
+      border-radius: 999px;
+      background: rgba(6, 6, 6, 0.62);
+      border: 1px solid rgba(255, 255, 255, 0.30);
+      color: var(--s-fg);
+      font-family: var(--s-font-mono);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      transition: transform 0.12s ease, background 0.18s ease,
+                  border-color 0.18s ease, opacity 0.2s ease;
+      box-shadow: 0 6px 22px rgba(0, 0, 0, 0.6),
+                  inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+      overflow: hidden;
+      touch-action: none;
+    }
+    .touch-btn.fire-btn {
+      width: clamp(74px, 18vw, 96px);
+      height: clamp(74px, 18vw, 96px);
+    }
+    .touch-btn::before {
+      content: '';
+      position: absolute;
+      inset: 3px;
+      border-radius: inherit;
+      background: conic-gradient(from -90deg,
+        rgba(255, 255, 255, 0.55) calc(var(--charge) * 1%),
+        rgba(255, 255, 255, 0.04) 0);
+      -webkit-mask: radial-gradient(circle, transparent 71%, #000 73%);
+              mask: radial-gradient(circle, transparent 71%, #000 73%);
+      pointer-events: none;
+      transition: background 0.18s ease;
+    }
+    .touch-btn.ready::before {
+      background: conic-gradient(from -90deg,
+        rgba(255, 255, 255, 0.95) 100%,
+        rgba(255, 255, 255, 0.95) 0);
+      animation: touchBtnReadyPulse 2.4s ease-in-out infinite;
+    }
+    @keyframes touchBtnReadyPulse {
+      0%, 100% { opacity: 0.85; }
+      50%      { opacity: 1; }
+    }
+    .touch-btn-glyph {
+      position: relative;
+      font-size: clamp(18px, 4.6vw, 24px);
+      line-height: 1;
+      text-shadow: 0 0 8px rgba(255, 255, 255, 0.45);
+      z-index: 1;
+    }
+    .touch-btn-text {
+      position: relative;
+      font-size: clamp(8px, 1.8vw, 10px);
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--s-fg-tertiary);
+      z-index: 1;
+    }
+    .touch-btn.active {
+      transform: scale(0.94);
+      background: rgba(255, 255, 255, 0.16);
+      border-color: var(--s-fg);
+    }
+    .touch-btn.active .touch-btn-text { color: var(--s-fg); }
+    .touch-btn.disabled {
+      opacity: 0.32;
+      filter: grayscale(0.4);
+    }
+    .touch-btn.cooling { opacity: 0.55; }
+    .touch-btn.overheat {
+      border-color: rgba(255, 255, 255, 0.6);
+      animation: touchBtnOverheat 0.5s ease-in-out infinite;
+    }
+    @keyframes touchBtnOverheat {
+      0%, 100% { background: rgba(40, 40, 40, 0.7); }
+      50%      { background: rgba(80, 80, 80, 0.7); }
+    }
+    @media (orientation: landscape) and (max-height: 480px) {
+      #touch-controls {
+        padding: 8px 14px;
+        gap: 10px;
+      }
+    }
+    @media (max-width: 360px) {
+      #touch-controls { gap: 8px; padding: 10px; }
+    }
+
+    /* ---------- Cursor swap by device class ---------- */
+    body.touch canvas { cursor: default; }
+    body.no-touch canvas { cursor: crosshair; }
+
+    /* ---------- Overlay branding ghost — subtle backdrop glyph ---------- */
+    .overlay-card-ghost {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      overflow: hidden;
+      font-family: var(--s-font-display);
+      font-weight: 800;
+      font-size: clamp(140px, 38vw, 320px);
+      color: rgba(255, 255, 255, 0.024);
+      letter-spacing: 0.18em;
+      white-space: nowrap;
+      text-transform: uppercase;
+      user-select: none;
+      z-index: 0;
+    }
+    .overlay-card > *:not(.overlay-card-ghost):not(.overlay-card-corner) {
+      position: relative;
+      z-index: 1;
+    }
+
+    /* Inline icon decoration for action buttons on touch cheat-sheet */
+    .controls-key.touch {
+      letter-spacing: 0.18em;
+    }
+
+    /* Score penalty highlight on the score line during a run */
+    @keyframes scoreLossPulse {
+      0%   { color: var(--s-fg); }
+      40%  { color: rgba(255, 170, 170, 1); }
+      100% { color: var(--s-fg); }
+    }
+    .score-loss { animation: scoreLossPulse 0.6s ease-out; }
   </style>
 </head>
 <body>
@@ -533,17 +719,13 @@
     <span class="overlay-card-corner tr"></span>
     <span class="overlay-card-corner bl"></span>
     <span class="overlay-card-corner br"></span>
+    <span class="overlay-card-ghost" aria-hidden="true">Z</span>
 
     <p class="eyebrow">Surya &middot; arcade module 01</p>
     <h1 aria-label="Zenith Approach"><span>ZENITH</span><span>APPROACH</span></h1>
     <div class="sub">Survive the approach</div>
     <button class="btn" id="startBtn">Launch</button>
-    <div class="controls" aria-label="Controls">
-      <span class="controls-key">Mouse / Drag</span><span class="controls-label">Move</span>
-      <span class="controls-key">Click / Tap</span><span class="controls-label">Fire</span>
-      <span class="controls-key">Space / 2&times;Tap</span><span class="controls-label">Blast</span>
-      <span class="controls-key">Shift / Hold</span><span class="controls-label">Focus</span>
-    </div>
+    <div class="controls" id="controlsCheatSheet" aria-label="Controls"></div>
   </div>
 </div>
 
@@ -553,6 +735,7 @@
     <span class="overlay-card-corner tr"></span>
     <span class="overlay-card-corner bl"></span>
     <span class="overlay-card-corner br"></span>
+    <span class="overlay-card-ghost" aria-hidden="true">END</span>
 
     <p class="eyebrow">Telemetry &middot; mission report</p>
     <h1 aria-label="Mission Over"><span>MISSION</span><span>OVER</span></h1>
@@ -560,12 +743,29 @@
     <div class="score-line"><span>Score</span> <span id="oScore">0</span></div>
     <div class="score-line"><span>Best</span> <span id="oBest">0</span></div>
     <div class="score-line muted"><span>Grazes</span> <span id="oGraze">0</span></div>
+    <div class="score-line muted"><span>Escapes</span> <span id="oEscapes">0</span></div>
     <div class="score-line muted"><span>Time Alive</span> <span id="oTime">00:00</span></div>
     <div class="score-line muted"><span>Max Combo</span> <span id="oMaxCombo">0</span></div>
     <div class="score-line muted"><span>Rank</span> <span id="oRank">D</span></div>
     <div class="score-line new-best" id="oNewBest" style="display:none">&raquo; new record &laquo;</div>
     <button class="btn" id="retryBtn">Retry</button>
   </div>
+</div>
+
+<!-- Touch action buttons. Visibility is toggled by JS based on device. -->
+<div id="touch-controls" aria-label="Touch controls">
+  <button class="touch-btn focus-btn" id="btnFocus" type="button" aria-label="Focus">
+    <span class="touch-btn-glyph">&#9678;</span>
+    <span class="touch-btn-text">Focus</span>
+  </button>
+  <button class="touch-btn blast-btn" id="btnBlast" type="button" aria-label="Blast">
+    <span class="touch-btn-glyph">&#10070;</span>
+    <span class="touch-btn-text">Blast</span>
+  </button>
+  <button class="touch-btn fire-btn" id="btnFire" type="button" aria-label="Fire">
+    <span class="touch-btn-glyph">&#9650;</span>
+    <span class="touch-btn-text">Fire</span>
+  </button>
 </div>
 
 <div id="mobile-hint"></div>
@@ -827,8 +1027,8 @@ function spawnPickup(x, y) {
 }
 
 const floats = [];
-function addFloat(x, y, text, dur) {
-  floats.push({ x, y, text, life: dur || 800, maxLife: dur || 800 });
+function addFloat(x, y, text, dur, alert) {
+  floats.push({ x, y, text, life: dur || 800, maxLife: dur || 800, alert: !!alert });
 }
 
 const ship = {
@@ -973,6 +1173,8 @@ let shieldTimer = 0;
 
 let nearMissFlash = 0;
 let nearMissCount = 0;
+let escapeCount = 0;
+let escapeFlash = 0;
 
 let stormTimer = 14000;
 let stormActive = false;
@@ -1010,7 +1212,7 @@ function fireWeapon() {
   }
 }
 
-function onPointerStart(ex, ey, isSecondary) {
+function onPointerStart(ex, ey, isSecondary, fromTouch) {
   ensureAudio();
   hasInput = true;
   inputX = ex; inputY = ey;
@@ -1018,7 +1220,10 @@ function onPointerStart(ex, ey, isSecondary) {
     rightPointerDown = true;
   } else {
     pointerDown = true;
-    if (gameActive) fireWeapon();
+    // On touch devices, firing is handled exclusively by the on-screen
+    // FIRE button so a fresh drag doesn't waste a shot. On desktop, the
+    // first click is the natural way to fire and start auto-fire hold.
+    if (gameActive && !fromTouch) fireWeapon();
   }
 }
 function onPointerMove(ex, ey) {
@@ -1048,25 +1253,20 @@ window.addEventListener('mouseup', e => {
 });
 cvs.addEventListener('contextmenu', e => e.preventDefault());
 
-let lastTapTime = 0;
+// Touch movement on the canvas. Firing, blast, and focus all come from
+// the on-screen buttons now, so canvas touches are pure navigation.
 cvs.addEventListener('touchstart', e => {
   e.preventDefault();
-  multiTouchHold = e.touches.length >= 2;
   const t = e.touches[0];
-  if (t) onPointerStart(t.clientX, t.clientY, false);
-  const now = performance.now();
-  if (!multiTouchHold && now - lastTapTime < 300) triggerBlast();
-  lastTapTime = now;
+  if (t) onPointerStart(t.clientX, t.clientY, false, true);
 }, { passive: false });
 cvs.addEventListener('touchmove', e => {
   e.preventDefault();
-  multiTouchHold = e.touches.length >= 2;
   const t = e.touches[0];
   if (t) onPointerMove(t.clientX, t.clientY);
 }, { passive: false });
 cvs.addEventListener('touchend', e => {
   e.preventDefault();
-  multiTouchHold = e.touches.length >= 2;
   if (e.touches.length === 0) onPointerEnd(false);
 }, { passive: false });
 
@@ -1077,11 +1277,128 @@ window.addEventListener('keydown', e => {
 });
 window.addEventListener('keyup', e => { keys[e.code] = false; });
 
-isMobile = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+// ---------------------------------------------------------------
+// Device detection — combine UA, touch capability, and pointer media.
+// `isMobile` drives the on-screen control overlay and cheat-sheet.
+// We re-evaluate on resize so iPad / hybrid devices that switch modes
+// (e.g., keyboard attach / desktop-mode toggle) get the right UI.
+// ---------------------------------------------------------------
+const TOUCH_UA_RE = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile|Tablet|Silk/i;
+function detectTouchDevice() {
+  const ua = navigator.userAgent || '';
+  const uaMatch = TOUCH_UA_RE.test(ua);
+  const hasTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints || 0) > 0;
+  const coarse = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || false;
+  const fineHover = (window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches) || false;
+  if (uaMatch) return true;
+  if (hasTouch && (coarse || !fineHover)) return true;
+  return false;
+}
+isMobile = detectTouchDevice();
+document.body.classList.toggle('touch', isMobile);
+document.body.classList.toggle('no-touch', !isMobile);
+
 const hintEl = document.getElementById('mobile-hint');
-hintEl.textContent = isMobile
-  ? 'Drag to move · Tap fire · 2x tap blast · 2-finger focus'
-  : 'Mouse move · Click fire · Space blast · Shift/Right-hold focus';
+function updateHint() {
+  hintEl.textContent = isMobile
+    ? 'Drag to move · Use on-screen controls'
+    : 'Mouse / WASD move · Click fire · Space blast · Shift focus';
+}
+updateHint();
+
+// Dynamic controls cheat-sheet on the start screen — shows the right
+// bindings for the detected input mode.
+const cheatSheetEl = document.getElementById('controlsCheatSheet');
+function renderCheatSheet() {
+  if (!cheatSheetEl) return;
+  const rows = isMobile ? [
+    ['Drag screen',  'Move'],
+    ['Fire button',  'Tap or hold'],
+    ['Blast button', 'Clear field'],
+    ['Focus button', 'Hold to slow time'],
+  ] : [
+    ['Mouse / WASD',    'Move'],
+    ['Click / Hold',    'Fire'],
+    ['Space',           'Blast'],
+    ['Shift / R-mouse', 'Focus'],
+  ];
+  cheatSheetEl.innerHTML = rows.map(([k, l]) =>
+    `<span class="controls-key${isMobile ? ' touch' : ''}">${k}</span><span class="controls-label">${l}</span>`
+  ).join('');
+}
+renderCheatSheet();
+
+const touchControlsEl = document.getElementById('touch-controls');
+// Controls stay hidden until a run starts — the Launch modal is the
+// only thing the player interacts with on the start screen.
+
+// Re-evaluate detection on viewport changes (orientation, window swap).
+let resizeDetectTimer = 0;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeDetectTimer);
+  resizeDetectTimer = setTimeout(() => {
+    const next = detectTouchDevice();
+    if (next !== isMobile) {
+      isMobile = next;
+      document.body.classList.toggle('touch', isMobile);
+      document.body.classList.toggle('no-touch', !isMobile);
+      // Only show controls during an active run.
+      touchControlsEl.classList.toggle('visible', isMobile && gameActive);
+      renderCheatSheet();
+      updateHint();
+    }
+  }, 200);
+});
+
+// ---------------------------------------------------------------
+// Touch action buttons — Fire / Blast / Focus.
+// Buttons live above the canvas and have pointer-events:auto, so
+// their taps don't trigger the canvas drag-to-move handler.
+// ---------------------------------------------------------------
+const btnFire   = document.getElementById('btnFire');
+const btnBlast  = document.getElementById('btnBlast');
+const btnFocus  = document.getElementById('btnFocus');
+let touchFireHeld = false;
+let touchFocusHeld = false;
+
+function bindTouchButton(el, onDown, onUp) {
+  const press = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    ensureAudio();
+    el.classList.add('active');
+    if (onDown) onDown();
+  };
+  const release = (e) => {
+    if (e) { e.preventDefault(); e.stopPropagation(); }
+    el.classList.remove('active');
+    if (onUp) onUp();
+  };
+  el.addEventListener('touchstart', press, { passive: false });
+  el.addEventListener('touchend', release, { passive: false });
+  el.addEventListener('touchcancel', release, { passive: false });
+  el.addEventListener('mousedown', press);
+  el.addEventListener('mouseup', release);
+  el.addEventListener('mouseleave', release);
+  // Prevent the synthesized click from causing focus jumps.
+  el.addEventListener('click', e => e.preventDefault());
+}
+
+bindTouchButton(btnFire,
+  () => {
+    touchFireHeld = true;
+    if (gameActive) { fireWeapon(); holdFireTimer = 0; }
+  },
+  () => { touchFireHeld = false; holdFireTimer = 0; }
+);
+bindTouchButton(btnBlast,
+  () => { if (gameActive) triggerBlast(); },
+  null
+);
+bindTouchButton(btnFocus,
+  () => { touchFocusHeld = true; },
+  () => { touchFocusHeld = false; }
+);
 
 function getPhaseScoreMultiplier() {
   return stormActive ? 1.5 : 1;
@@ -1125,7 +1442,7 @@ function triggerBlast() {
       combo++;
       comboTimer = 1500;
       maxCombo = Math.max(maxCombo, combo);
-      addFloat(e.x, e.y, '+' + pts + (stormActive ? ' STORM' : ''));
+      addFloat(e.x, e.y, '+' + pts + (stormActive ? ' SURGE' : ''));
       if (e.elite) {
         spawnRadialBurst(e.x, e.y, 10, 2.6 + level * 0.08);
         playTone(280, 0.12, 'triangle', 0.06);
@@ -1165,7 +1482,17 @@ for (let i = 0; i < ship.maxHp; i++) {
   lifePips.push(pip);
 }
 
+let lastScoreShown = 0;
 function updateHUD() {
+  if (score !== lastScoreShown) {
+    if (score < lastScoreShown) {
+      hScoreEl.classList.remove('score-loss');
+      // Force reflow so the animation restarts on consecutive losses.
+      void hScoreEl.offsetWidth;
+      hScoreEl.classList.add('score-loss');
+    }
+    lastScoreShown = score;
+  }
   hScoreEl.textContent = score;
   hBestEl.textContent = bestScore;
   hComboEl.textContent = combo;
@@ -1182,8 +1509,24 @@ function updateHUD() {
   focusFillEl.style.width = `${focusCharge}%`;
   focusFillEl.style.background = focusActive ? '#fff' : '#666';
   focusFillEl.style.opacity = focusActive ? (Math.sin(Date.now() * 0.02) * 0.3 + 0.7) : 1;
-  hStormEl.textContent = stormActive ? 'Void Storm · ×1.5' : 'Calm';
+  hStormEl.textContent = stormActive ? 'Zenith Surge · ×1.5' : 'Calm';
   hStormEl.classList.toggle('is-storm', stormActive);
+
+  // Mirror charge / state onto the on-screen touch buttons.
+  if (isMobile) {
+    btnFire.style.setProperty('--charge', Math.round(100 - (heat / MAX_HEAT) * 100));
+    btnFire.classList.toggle('overheat', overheated);
+    btnFire.classList.toggle('ready', !overheated && heat < MAX_HEAT * 0.5);
+
+    btnBlast.style.setProperty('--charge', Math.round(blastCharge));
+    btnBlast.classList.toggle('ready', blastCharge >= 100);
+    btnBlast.classList.toggle('cooling', blastCharge < 100);
+
+    btnFocus.style.setProperty('--charge', Math.round((focusCharge / MAX_FOCUS) * 100));
+    btnFocus.classList.toggle('ready', focusCharge > MAX_FOCUS * 0.4);
+    btnFocus.classList.toggle('active', focusActive);
+    btnFocus.classList.toggle('disabled', focusCharge < 5 && !focusActive);
+  }
 }
 
 const startScreen = document.getElementById('startScreen');
@@ -1278,6 +1621,8 @@ function startGame() {
   rapidFireTimer = 0; spreadShotTimer = 0; shieldTimer = 0;
   focusCharge = MAX_FOCUS; focusActive = false;
   nearMissFlash = 0; nearMissCount = 0;
+  escapeCount = 0; escapeFlash = 0;
+  lastScoreShown = 0;
   stormActive = false;
   stormTimer = STORM_CALM_MS;
   stormPulseTimer = 0;
@@ -1288,6 +1633,7 @@ function startGame() {
   startScreen.classList.add('hidden');
   overScreen.classList.add('hidden');
   hudEl.style.display = 'flex';
+  if (isMobile) touchControlsEl.classList.add('visible');
   initStars();
   updateHUD();
 
@@ -1313,12 +1659,20 @@ function endGame() {
   document.getElementById('oScore').textContent = score;
   document.getElementById('oBest').textContent = bestScore;
   document.getElementById('oGraze').textContent = nearMissCount;
+  document.getElementById('oEscapes').textContent = escapeCount;
   document.getElementById('oTime').textContent = formatMs(currentRunMs);
   document.getElementById('oMaxCombo').textContent = maxCombo;
   document.getElementById('oRank').textContent = rank;
   document.getElementById('oNewBest').style.display = isNew ? 'block' : 'none';
   overScreen.classList.remove('hidden');
   hudEl.style.display = 'none';
+  touchControlsEl.classList.remove('visible');
+  // Clear held button state so a long-press doesn't carry into the next run.
+  touchFireHeld = false;
+  touchFocusHeld = false;
+  btnFire.classList.remove('active');
+  btnBlast.classList.remove('active');
+  btnFocus.classList.remove('active');
 }
 
 let prev = 0;
@@ -1329,7 +1683,7 @@ function loop(ts) {
   prev = ts;
   currentRunMs += dt;
 
-  const wantsFocus = gameActive && (keys['ShiftLeft'] || keys['ShiftRight'] || rightPointerDown || multiTouchHold);
+  const wantsFocus = gameActive && (keys['ShiftLeft'] || keys['ShiftRight'] || rightPointerDown || multiTouchHold || touchFocusHeld);
   if (wantsFocus && focusCharge > 0) {
     focusActive = true;
     focusCharge = Math.max(0, focusCharge - FOCUS_DRAIN_RATE * dt / 1000);
@@ -1346,7 +1700,7 @@ function loop(ts) {
     stormActive = !stormActive;
     stormTimer = stormActive ? STORM_ACTIVE_MS : STORM_CALM_MS;
     stormAnnounceTimer = 1400;
-    stormAnnounceText = stormActive ? 'VOID STORM' : 'CALM SECTOR';
+    stormAnnounceText = stormActive ? 'ZENITH SURGE' : 'CALM APPROACH';
     if (stormActive) {
       playTone(190, 0.22, 'sawtooth', 0.08);
       playNoise(0.22, 0.08);
@@ -1418,7 +1772,11 @@ function loop(ts) {
   }
   if (fireCooldown > 0) fireCooldown -= simDt;
 
-  if (pointerDown && gameActive) {
+  // Auto-fire when holding mouse on canvas (desktop) or the FIRE button (touch).
+  // Note: tap-to-fire on canvas is intentionally disabled in touch mode so
+  // that drag-to-move doesn't double-fire on every fresh touch.
+  const wantsAutoFire = gameActive && ((pointerDown && !isMobile) || touchFireHeld);
+  if (wantsAutoFire) {
     holdFireTimer += simDt;
     const rate = rapidFireTimer > 0 ? HOLD_FIRE_RATE * 0.5 : HOLD_FIRE_RATE;
     if (holdFireTimer >= rate) { holdFireTimer -= rate; fireWeapon(); }
@@ -1495,9 +1853,23 @@ function loop(ts) {
     }
 
     if (e.y > H + e.sz * 2) {
-      e.active = false;
+      // Enemy escaped past the ship and off the bottom of the screen.
+      // Penalize: deduct points (scaled by enemy threat), break combo,
+      // flash the bottom edge, play a low cue. Score never goes below 0.
+      let basePenalty = 12 + Math.floor(e.sz);
+      if (e.type === ET.TANK) basePenalty = Math.round(basePenalty * 1.6);
+      else if (e.type === ET.SHOOTER) basePenalty = Math.round(basePenalty * 1.4);
+      else if (e.type === ET.SPEEDER) basePenalty = Math.round(basePenalty * 1.2);
+      if (e.elite) basePenalty = Math.round(basePenalty * 1.5);
+      const penalty = Math.min(score, basePenalty);
+      score = Math.max(0, score - penalty);
+      escapeCount++;
+      escapeFlash = 600;
       combo = 0;
       comboTimer = 0;
+      addFloat(e.x, H - 36, '-' + penalty + ' MISS', 900, true);
+      playTone(160, 0.18, 'sawtooth', 0.06);
+      e.active = false;
       continue;
     }
 
@@ -1570,7 +1942,7 @@ function loop(ts) {
           if (e.elite) basePts = Math.round(basePts * 1.8);
           const pts = Math.round(basePts * mult * phaseMult);
           score += pts;
-          addFloat(e.x, e.y - e.sz, '+' + pts + (mult > 1 ? ' x' + mult : '') + (stormActive ? ' STORM' : '') + (e.elite ? ' ELITE' : ''));
+          addFloat(e.x, e.y - e.sz, '+' + pts + (mult > 1 ? ' x' + mult : '') + (stormActive ? ' SURGE' : '') + (e.elite ? ' ELITE' : ''));
           if (e.elite) {
             spawnRadialBurst(e.x, e.y, 8 + Math.min(level, 6), 2.2 + level * 0.08);
             playTone(310, 0.08, 'triangle', 0.08);
@@ -1593,7 +1965,7 @@ function loop(ts) {
         nearMissFlash = 300;
         const grazePts = Math.round(25 * getPhaseScoreMultiplier());
         score += grazePts;
-        addFloat(ship.x, ship.y - 30, 'GRAZE +' + grazePts + (stormActive ? ' STORM' : ''));
+        addFloat(ship.x, ship.y - 30, 'GRAZE +' + grazePts + (stormActive ? ' SURGE' : ''));
         playTone(1600, 0.04, 'sine', 0.03);
       }
     }
@@ -1626,6 +1998,22 @@ function loop(ts) {
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.arc(ship.x, ship.y, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  if (escapeFlash > 0) {
+    escapeFlash -= simDt;
+    const a = Math.min(escapeFlash / 600, 1);
+    const grad = ctx.createLinearGradient(0, H - 80, 0, H);
+    grad.addColorStop(0, 'rgba(255,170,170,0)');
+    grad.addColorStop(1, `rgba(255,170,170,${a * 0.32})`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, H - 80, W, 80);
+    ctx.strokeStyle = `rgba(255,180,180,${a * 0.55})`;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, H - 1);
+    ctx.lineTo(W, H - 1);
     ctx.stroke();
   }
 
@@ -1714,7 +2102,7 @@ function loop(ts) {
     if (f.life <= 0) { floats.splice(i, 1); continue; }
     const a = Math.min(f.life / (f.maxLife * 0.3), 1);
     ctx.globalAlpha = a * 0.9;
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = f.alert ? 'rgb(255,180,180)' : '#fff';
     ctx.font = `700 ${clamp(10, 1.5, 14)}px Arial,sans-serif`;
     ctx.textAlign = 'center';
     ctx.fillText(f.text, f.x, f.y);
@@ -1728,7 +2116,7 @@ function loop(ts) {
   if (rapidFireTimer > 0) { ctx.globalAlpha = 0.6; ctx.fillStyle = '#fff'; ctx.fillText('RAPID ' + (rapidFireTimer / 1000).toFixed(1) + 's', cx, indY); indY += 16; }
   if (spreadShotTimer > 0) { ctx.globalAlpha = 0.6; ctx.fillStyle = '#fff'; ctx.fillText('SPREAD ' + (spreadShotTimer / 1000).toFixed(1) + 's', cx, indY); indY += 16; }
   if (shieldTimer > 0) { ctx.globalAlpha = 0.6; ctx.fillStyle = '#fff'; ctx.fillText('SHIELD ' + (shieldTimer / 1000).toFixed(1) + 's', cx, indY); indY += 16; }
-  if (stormActive) { ctx.globalAlpha = 0.7; ctx.fillStyle = '#fff'; ctx.fillText('STORM BONUS x1.5', cx, indY); indY += 16; }
+  if (stormActive) { ctx.globalAlpha = 0.7; ctx.fillStyle = '#fff'; ctx.fillText('SURGE BONUS x1.5', cx, indY); indY += 16; }
   ctx.globalAlpha = 1;
 
   if (stormAnnounceTimer > 0) {
