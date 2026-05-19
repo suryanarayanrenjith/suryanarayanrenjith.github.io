@@ -87,6 +87,12 @@
       touch-action: pan-y;
     }
     .overlay.hidden { opacity: 0; pointer-events: none; }
+    .overlay:not(.hidden) .overlay-card { animation: overlayCardIn 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; }
+    @keyframes overlayCardIn {
+      0%   { opacity: 0; transform: translateY(14px) scale(0.965); }
+      60%  { opacity: 1; }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
 
     .overlay-card {
       position: relative;
@@ -471,13 +477,16 @@
       50%      { box-shadow: 0 0 12px rgba(255, 255, 255, 0.35); }
     }
 
-    /* ---------- Mobile hint at the bottom ---------- */
+    /* ---------- Bottom hint ----------
+       Desktop-only: brief reminder of controls. On touch, the on-screen
+       buttons + drag-to-move are self-evident and the hint is hidden
+       to avoid overlap with the action buttons. */
     #mobile-hint {
       position: fixed;
       bottom: clamp(12px, 3vh, 28px);
       left: 50%;
       transform: translateX(-50%);
-      z-index: 5;
+      z-index: 4;
       font-family: var(--s-font-mono);
       font-size: clamp(.6rem, 1.4vw, .72rem);
       color: var(--s-fg-dim);
@@ -491,6 +500,7 @@
       max-width: 90vw;
     }
     #mobile-hint.hide { opacity: 0; }
+    body.touch #mobile-hint { display: none; }
 
     /* ---------- Compact HUD on small screens ---------- */
     @media (max-width: 540px) {
@@ -515,10 +525,10 @@
     }
 
     /* ---------- Touch controls (mobile / tablet) ----------
-       Three buttons in the bottom-right corner: Focus, Blast, Fire.
-       The container is pointer-events:none, so taps between buttons
-       still reach the canvas for drag-to-move. Each button uses a
-       conic-gradient ring to visualize charge / cooldown. */
+       Focus + Blast live in the bottom-right corner. Firing is implicit
+       (dragging or holding on the canvas fires automatically), so there
+       is no fire button. Container is pointer-events:none, so taps
+       between buttons still fall through for drag-to-move. */
     #touch-controls {
       position: fixed;
       inset: auto 0 0 0;
@@ -526,20 +536,29 @@
       display: none;
       justify-content: flex-end;
       align-items: flex-end;
-      gap: clamp(10px, 2.6vw, 16px);
-      padding: clamp(14px, 3.5vw, 26px) clamp(14px, 4vw, 28px);
+      gap: clamp(12px, 3vw, 18px);
+      padding: clamp(18px, 4vw, 32px) clamp(16px, 4.5vw, 32px) clamp(28px, 6vw, 44px);
       pointer-events: none;
       transition: opacity 0.35s ease;
     }
     #touch-controls.visible { display: flex; }
     #touch-controls.dim { opacity: 0.35; }
+    #touch-controls.visible .touch-btn {
+      animation: touchBtnIn 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+    #touch-controls.visible .focus-btn { animation-delay: 0ms; }
+    #touch-controls.visible .blast-btn { animation-delay: 70ms; }
+    @keyframes touchBtnIn {
+      0%   { opacity: 0; transform: translateY(16px) scale(0.85); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
 
     .touch-btn {
       --charge: 100;
       position: relative;
       pointer-events: auto;
-      width: clamp(58px, 14.5vw, 78px);
-      height: clamp(58px, 14.5vw, 78px);
+      width: clamp(64px, 15.5vw, 84px);
+      height: clamp(64px, 15.5vw, 84px);
       border-radius: 999px;
       background: rgba(6, 6, 6, 0.62);
       border: 1px solid rgba(255, 255, 255, 0.30);
@@ -562,10 +581,6 @@
                   inset 0 0 0 1px rgba(255, 255, 255, 0.06);
       overflow: hidden;
       touch-action: none;
-    }
-    .touch-btn.fire-btn {
-      width: clamp(74px, 18vw, 96px);
-      height: clamp(74px, 18vw, 96px);
     }
     .touch-btn::before {
       content: '';
@@ -637,6 +652,90 @@
     /* ---------- Cursor swap by device class ---------- */
     body.touch canvas { cursor: default; }
     body.no-touch canvas { cursor: crosshair; }
+
+    /* ---------- Pause control ----------
+       Sits in the top-center between the two HUD columns so it never
+       overlaps the score block on the left or the meters on the right. */
+    #pauseBtn {
+      position: fixed;
+      top: clamp(10px, 2vh, 18px);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 6;
+      display: none;
+      width: clamp(38px, 9vw, 44px);
+      height: clamp(28px, 6vw, 32px);
+      border-radius: 6px;
+      background: rgba(8, 8, 8, 0.6);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      color: var(--s-fg);
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5),
+                  inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+      transition: background 0.18s ease, border-color 0.18s ease,
+                  transform 0.12s ease, box-shadow 0.18s ease;
+      padding: 0;
+    }
+    #pauseBtn.visible { display: inline-flex; }
+    #pauseBtn:hover, #pauseBtn:focus-visible {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: rgba(255, 255, 255, 0.55);
+      box-shadow: 0 4px 18px rgba(255, 255, 255, 0.12),
+                  inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+      outline: none;
+    }
+    #pauseBtn:active { transform: translateX(-50%) scale(0.94); }
+    .pause-glyph {
+      display: inline-flex;
+      gap: 3px;
+      align-items: center;
+    }
+    .pause-glyph span {
+      display: block;
+      width: 3px;
+      height: clamp(10px, 2.6vw, 13px);
+      background: var(--s-fg);
+      border-radius: 1px;
+    }
+
+    @media (max-width: 540px) {
+      #pauseBtn {
+        top: 6px;
+      }
+    }
+
+    /* ---------- Pause overlay actions row ---------- */
+    .pause-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+      margin-top: 22px;
+    }
+    .pause-actions .btn {
+      margin-top: 0;
+      min-width: 0;
+      flex: 1 1 140px;
+      max-width: 220px;
+    }
+    .btn.ghost {
+      background: transparent;
+      color: var(--s-fg);
+      border: 1px solid rgba(255, 255, 255, 0.4);
+    }
+    .btn.ghost::before { background: rgba(255, 255, 255, 0.12); }
+    .btn.ghost:hover, .btn.ghost:focus-visible {
+      color: var(--s-fg);
+      border-color: var(--s-fg);
+      box-shadow:
+        0 0 0 1px rgba(255, 255, 255, 0.18),
+        0 12px 36px rgba(255, 255, 255, 0.10);
+    }
 
     /* ---------- Overlay branding ghost — subtle backdrop glyph ---------- */
     .overlay-card-ghost {
@@ -752,7 +851,8 @@
   </div>
 </div>
 
-<!-- Touch action buttons. Visibility is toggled by JS based on device. -->
+<!-- Touch action buttons. Fire is implicit (dragging/holding the ship fires).
+     Focus + Blast remain as on-screen buttons. -->
 <div id="touch-controls" aria-label="Touch controls">
   <button class="touch-btn focus-btn" id="btnFocus" type="button" aria-label="Focus">
     <span class="touch-btn-glyph">&#9678;</span>
@@ -762,10 +862,35 @@
     <span class="touch-btn-glyph">&#10070;</span>
     <span class="touch-btn-text">Blast</span>
   </button>
-  <button class="touch-btn fire-btn" id="btnFire" type="button" aria-label="Fire">
-    <span class="touch-btn-glyph">&#9650;</span>
-    <span class="touch-btn-text">Fire</span>
-  </button>
+</div>
+
+<!-- Pause control: top-right corner during a run. -->
+<button id="pauseBtn" type="button" aria-label="Pause" title="Pause (Esc)">
+  <span class="pause-glyph" aria-hidden="true">
+    <span></span><span></span>
+  </span>
+</button>
+
+<!-- Pause overlay -->
+<div class="overlay hidden" id="pauseScreen">
+  <div class="overlay-card">
+    <span class="overlay-card-corner tl"></span>
+    <span class="overlay-card-corner tr"></span>
+    <span class="overlay-card-corner bl"></span>
+    <span class="overlay-card-corner br"></span>
+    <span class="overlay-card-ghost" aria-hidden="true">II</span>
+
+    <p class="eyebrow">Standby &middot; mission paused</p>
+    <h1 aria-label="Paused"><span>PAUSED</span></h1>
+    <div class="sub">Awaiting your signal</div>
+    <div class="score-line"><span>Score</span> <span id="pScore">0</span></div>
+    <div class="score-line muted"><span>Level</span> <span id="pLevel">1</span></div>
+    <div class="score-line muted"><span>Time</span> <span id="pTime">00:00</span></div>
+    <div class="pause-actions">
+      <button class="btn primary" id="resumeBtn">Resume</button>
+      <button class="btn ghost" id="quitBtn">Quit Run</button>
+    </div>
+  </div>
 </div>
 
 <div id="mobile-hint"></div>
@@ -1190,7 +1315,7 @@ let inputX = 0, inputY = 0;
 let hasInput = false;
 
 function fireWeapon() {
-  if (overheated || fireCooldown > 0 || !gameActive) return;
+  if (overheated || fireCooldown > 0 || !gameActive || gamePaused) return;
   const rate = rapidFireTimer > 0 ? FIRE_COOLDOWN * 0.5 : FIRE_COOLDOWN;
   fireCooldown = rate;
   heat += HEAT_PER_SHOT;
@@ -1212,7 +1337,7 @@ function fireWeapon() {
   }
 }
 
-function onPointerStart(ex, ey, isSecondary, fromTouch) {
+function onPointerStart(ex, ey, isSecondary) {
   ensureAudio();
   hasInput = true;
   inputX = ex; inputY = ey;
@@ -1220,10 +1345,9 @@ function onPointerStart(ex, ey, isSecondary, fromTouch) {
     rightPointerDown = true;
   } else {
     pointerDown = true;
-    // On touch devices, firing is handled exclusively by the on-screen
-    // FIRE button so a fresh drag doesn't waste a shot. On desktop, the
-    // first click is the natural way to fire and start auto-fire hold.
-    if (gameActive && !fromTouch) fireWeapon();
+    // Touch + desktop both fire on a fresh press, then the hold-fire
+    // loop takes over for sustained autofire while the finger stays down.
+    if (gameActive) fireWeapon();
   }
 }
 function onPointerMove(ex, ey) {
@@ -1253,12 +1377,13 @@ window.addEventListener('mouseup', e => {
 });
 cvs.addEventListener('contextmenu', e => e.preventDefault());
 
-// Touch movement on the canvas. Firing, blast, and focus all come from
-// the on-screen buttons now, so canvas touches are pure navigation.
+// Touch movement on the canvas. Dragging or holding the ship also fires —
+// Focus + Blast are still on dedicated buttons, but Fire is implicit so
+// the gameplay feels continuous without needing a thumb on a Fire pad.
 cvs.addEventListener('touchstart', e => {
   e.preventDefault();
   const t = e.touches[0];
-  if (t) onPointerStart(t.clientX, t.clientY, false, true);
+  if (t) onPointerStart(t.clientX, t.clientY, false);
 }, { passive: false });
 cvs.addEventListener('touchmove', e => {
   e.preventDefault();
@@ -1312,15 +1437,16 @@ const cheatSheetEl = document.getElementById('controlsCheatSheet');
 function renderCheatSheet() {
   if (!cheatSheetEl) return;
   const rows = isMobile ? [
-    ['Drag screen',  'Move'],
-    ['Fire button',  'Tap or hold'],
+    ['Drag / Hold',  'Move &amp; fire'],
     ['Blast button', 'Clear field'],
     ['Focus button', 'Hold to slow time'],
+    ['Pause icon',   'Pause &middot; Esc'],
   ] : [
     ['Mouse / WASD',    'Move'],
     ['Click / Hold',    'Fire'],
     ['Space',           'Blast'],
     ['Shift / R-mouse', 'Focus'],
+    ['Esc',             'Pause'],
   ];
   cheatSheetEl.innerHTML = rows.map(([k, l]) =>
     `<span class="controls-key${isMobile ? ' touch' : ''}">${k}</span><span class="controls-label">${l}</span>`
@@ -1351,14 +1477,13 @@ window.addEventListener('resize', () => {
 });
 
 // ---------------------------------------------------------------
-// Touch action buttons — Fire / Blast / Focus.
-// Buttons live above the canvas and have pointer-events:auto, so
-// their taps don't trigger the canvas drag-to-move handler.
+// Touch action buttons — Blast / Focus.
+// Firing is canvas-driven (drag/hold), so there's no fire button.
+// Buttons have pointer-events:auto; their container is none, so taps
+// between them still reach the canvas for drag-to-move.
 // ---------------------------------------------------------------
-const btnFire   = document.getElementById('btnFire');
 const btnBlast  = document.getElementById('btnBlast');
 const btnFocus  = document.getElementById('btnFocus');
-let touchFireHeld = false;
 let touchFocusHeld = false;
 
 function bindTouchButton(el, onDown, onUp) {
@@ -1384,15 +1509,8 @@ function bindTouchButton(el, onDown, onUp) {
   el.addEventListener('click', e => e.preventDefault());
 }
 
-bindTouchButton(btnFire,
-  () => {
-    touchFireHeld = true;
-    if (gameActive) { fireWeapon(); holdFireTimer = 0; }
-  },
-  () => { touchFireHeld = false; holdFireTimer = 0; }
-);
 bindTouchButton(btnBlast,
-  () => { if (gameActive) triggerBlast(); },
+  () => { if (gameActive && !gamePaused) triggerBlast(); },
   null
 );
 bindTouchButton(btnFocus,
@@ -1424,7 +1542,7 @@ function formatMs(ms) {
 }
 
 function triggerBlast() {
-  if (!gameActive || blastCharge < 100 || blastCooldown > 0) return;
+  if (!gameActive || gamePaused || blastCharge < 100 || blastCooldown > 0) return;
   blastCharge = 0;
   blastCooldown = 5000;
   playTone(220, 0.3, 'sine', 0.2);
@@ -1514,10 +1632,6 @@ function updateHUD() {
 
   // Mirror charge / state onto the on-screen touch buttons.
   if (isMobile) {
-    btnFire.style.setProperty('--charge', Math.round(100 - (heat / MAX_HEAT) * 100));
-    btnFire.classList.toggle('overheat', overheated);
-    btnFire.classList.toggle('ready', !overheated && heat < MAX_HEAT * 0.5);
-
     btnBlast.style.setProperty('--charge', Math.round(blastCharge));
     btnBlast.classList.toggle('ready', blastCharge >= 100);
     btnBlast.classList.toggle('cooling', blastCharge < 100);
@@ -1596,6 +1710,79 @@ function stopBgm() {
 document.getElementById('startBtn').addEventListener('click', () => { ensureAudio(); startGame(); });
 document.getElementById('retryBtn').addEventListener('click', () => { ensureAudio(); startGame(); });
 
+// ===================================================================
+// PAUSE — Esc shortcut or the on-screen pause button.
+// While paused, the simulation freezes (the loop draws nothing new and
+// skips physics), music fades out, the on-screen action buttons hide,
+// and a modal overlay surfaces Resume / Quit.
+// ===================================================================
+let gamePaused = false;
+const pauseScreen = document.getElementById('pauseScreen');
+const pauseBtn = document.getElementById('pauseBtn');
+
+function pauseGame() {
+  if (!gameActive || gamePaused) return;
+  gamePaused = true;
+  // Snapshot run stats into the pause panel.
+  document.getElementById('pScore').textContent = score;
+  document.getElementById('pLevel').textContent = level;
+  document.getElementById('pTime').textContent = formatMs(currentRunMs);
+  pauseScreen.classList.remove('hidden');
+  pauseBtn.classList.remove('visible');
+  touchControlsEl.classList.remove('visible');
+  // Release any held buttons so resuming starts from a clean state.
+  pointerDown = false; rightPointerDown = false; multiTouchHold = false;
+  touchFocusHeld = false; holdFireTimer = 0;
+  btnBlast.classList.remove('active');
+  btnFocus.classList.remove('active');
+  // Fade music out smoothly so the pause feels intentional.
+  if (bgmAvailable && bgm) { try { fadeBgmTo(0, 250); } catch (_) {} }
+  playTone(520, 0.06, 'sine', 0.05);
+}
+
+function resumeGame() {
+  if (!gameActive || !gamePaused) return;
+  gamePaused = false;
+  pauseScreen.classList.add('hidden');
+  pauseBtn.classList.add('visible');
+  if (isMobile) touchControlsEl.classList.add('visible');
+  // Drop input state so a player who paused mid-drag doesn't get a
+  // surprise burst on resume.
+  hasInput = false;
+  if (bgmAvailable && bgm) {
+    try { bgm.play(); fadeBgmTo(BGM_TARGET_VOL, 400); } catch (_) {}
+  }
+  playTone(880, 0.06, 'sine', 0.05);
+  prev = performance.now();
+}
+
+function quitToMenu() {
+  // Cleanly terminate the run from the pause menu and surface the
+  // mission-over panel (same flow as a natural game-over).
+  if (!gameActive) return;
+  gamePaused = false;
+  pauseScreen.classList.add('hidden');
+  endGame();
+}
+
+pauseBtn.addEventListener('click', e => { e.preventDefault(); pauseGame(); });
+document.getElementById('resumeBtn').addEventListener('click', e => { e.preventDefault(); resumeGame(); });
+document.getElementById('quitBtn').addEventListener('click', e => { e.preventDefault(); quitToMenu(); });
+
+window.addEventListener('keydown', e => {
+  if (e.code === 'Escape' || e.code === 'KeyP') {
+    if (!gameActive) return;
+    e.preventDefault();
+    gamePaused ? resumeGame() : pauseGame();
+  }
+});
+
+// Pause automatically if the tab is hidden — politeness for background
+// tabs and a fix for sound continuing when the user switches away.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && gameActive && !gamePaused) pauseGame();
+});
+
 function startGame() {
   gameActive = true;
   score = 0; level = 1; gameSpeed = 1;
@@ -1630,9 +1817,12 @@ function startGame() {
   stormAnnounceText = 'SYSTEM ONLINE';
   floats.length = 0;
 
+  gamePaused = false;
   startScreen.classList.add('hidden');
   overScreen.classList.add('hidden');
+  pauseScreen.classList.add('hidden');
   hudEl.style.display = 'flex';
+  pauseBtn.classList.add('visible');
   if (isMobile) touchControlsEl.classList.add('visible');
   initStars();
   updateHUD();
@@ -1666,11 +1856,10 @@ function endGame() {
   document.getElementById('oNewBest').style.display = isNew ? 'block' : 'none';
   overScreen.classList.remove('hidden');
   hudEl.style.display = 'none';
+  pauseBtn.classList.remove('visible');
   touchControlsEl.classList.remove('visible');
   // Clear held button state so a long-press doesn't carry into the next run.
-  touchFireHeld = false;
   touchFocusHeld = false;
-  btnFire.classList.remove('active');
   btnBlast.classList.remove('active');
   btnFocus.classList.remove('active');
 }
@@ -1681,7 +1870,16 @@ function loop(ts) {
   requestAnimationFrame(loop);
   const dt = Math.min(ts - prev, 40);
   prev = ts;
-  currentRunMs += dt;
+
+  // While paused, freeze the simulation but keep the canvas painted so
+  // the overlay sits over the last frame instead of a blank screen.
+  if (gamePaused) {
+    ctx.fillStyle = 'rgba(0,0,0,0.32)';
+    ctx.fillRect(0, 0, W, H);
+    return;
+  }
+
+  if (gameActive) currentRunMs += dt;
 
   const wantsFocus = gameActive && (keys['ShiftLeft'] || keys['ShiftRight'] || rightPointerDown || multiTouchHold || touchFocusHeld);
   if (wantsFocus && focusCharge > 0) {
@@ -1772,11 +1970,8 @@ function loop(ts) {
   }
   if (fireCooldown > 0) fireCooldown -= simDt;
 
-  // Auto-fire when holding mouse on canvas (desktop) or the FIRE button (touch).
-  // Note: tap-to-fire on canvas is intentionally disabled in touch mode so
-  // that drag-to-move doesn't double-fire on every fresh touch.
-  const wantsAutoFire = gameActive && ((pointerDown && !isMobile) || touchFireHeld);
-  if (wantsAutoFire) {
+  // Auto-fire while holding pointer (works for both mouse and touch).
+  if (pointerDown && gameActive) {
     holdFireTimer += simDt;
     const rate = rapidFireTimer > 0 ? HOLD_FIRE_RATE * 0.5 : HOLD_FIRE_RATE;
     if (holdFireTimer >= rate) { holdFireTimer -= rate; fireWeapon(); }
