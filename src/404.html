@@ -97,8 +97,10 @@
       width: 100%;
       height: 100%;
     }
-    #halftoneCanvas { opacity: 0.38; }
-    #particleCanvas { opacity: 0.68; }
+    #halftoneCanvas { opacity: 0.85; }
+    #particleCanvas { opacity: 0.9; }
+    body.light-theme #halftoneCanvas { opacity: 0.55; }
+    body.light-theme #particleCanvas { opacity: 0.7; }
 
     .stars {
       position: absolute;
@@ -130,7 +132,7 @@
     .vignette {
       position: absolute;
       inset: 0;
-      background: radial-gradient(ellipse at center, transparent 35%, var(--s-bg) 95%);
+      background: radial-gradient(ellipse at center, transparent 55%, var(--s-bg) 110%);
     }
 
     /* ----- Glass shell ----- */
@@ -138,8 +140,7 @@
       position: relative;
       z-index: 1;
       width: min(1100px, 100%);
-      min-height: min(680px, calc(100dvh - var(--pad-y) - var(--pad-y)));
-      padding: clamp(1rem, 2.4vh, 2rem) clamp(1rem, 3vw, 2.5rem);
+      padding: clamp(1.4rem, 3.4vh, 2.4rem) clamp(1.2rem, 3.4vw, 2.75rem);
       border-radius: clamp(1.1rem, 2vw, 2rem);
       border: 1px solid var(--s-border);
       background: linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.01));
@@ -148,7 +149,7 @@
         inset 0 1px 0 rgba(255, 255, 255, 0.08);
       display: flex;
       flex-direction: column;
-      gap: clamp(0.9rem, 1.7vh, 1.5rem);
+      gap: clamp(1rem, 2vh, 1.6rem);
       overflow: clip;
       opacity: 0;
       transform: translateY(14px);
@@ -220,6 +221,58 @@
       50%      { transform: translateX(100%); }
     }
     .path-display i { font-size: 0.78rem; opacity: 0.7; }
+
+    /* ----- Bottom telemetry footer — mirrors the path-display on top ----- */
+    .shell-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      padding-top: clamp(0.6rem, 1.2vh, 0.9rem);
+      border-top: 1px solid var(--s-border-subtle);
+      font-family: var(--s-font-mono);
+      font-size: 0.68rem;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--s-fg-tertiary);
+      position: relative;
+      flex-wrap: wrap;
+    }
+    .shell-footer::before {
+      content: '';
+      position: absolute;
+      top: -1px;
+      left: 0; right: 0;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--s-glow), transparent);
+      animation: footerScan 4.5s ease-in-out infinite;
+      pointer-events: none;
+    }
+    @keyframes footerScan {
+      0%, 100% { transform: translateX(-100%); }
+      50%      { transform: translateX(100%); }
+    }
+    .footer-bit {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.55em;
+    }
+    .footer-led {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--s-fg);
+      box-shadow: 0 0 7px var(--s-fg);
+      animation: hudLedPulse 1.8s ease-in-out infinite;
+    }
+    .footer-uptime { color: var(--s-fg-dim); }
+    .footer-route  { color: var(--s-fg-dim); }
+    @media (max-width: 600px) {
+      .shell-footer { font-size: 0.62rem; letter-spacing: 0.16em; gap: 10px; }
+      .footer-route { display: none; }
+    }
+    @media (max-width: 380px) {
+      .shell-footer { justify-content: center; }
+    }
 
     /* ----- Hero grid ----- */
     .hero {
@@ -403,38 +456,59 @@
         radial-gradient(circle at var(--mouse-x) var(--mouse-y), rgba(0,0,0,0.055), transparent 34%),
         linear-gradient(180deg, rgba(0,0,0,0.035), rgba(0,0,0,0.01));
     }
+    /* Subtle halftone dot grid filling the figure-wrap — echoes the bg dots */
     .figure-wrap::before {
       content: '';
       position: absolute;
-      inset: 18%;
-      border: 1px solid var(--s-border-subtle);
-      border-radius: 999px;
-      opacity: 0.8;
+      inset: 0;
+      background-image: radial-gradient(circle, var(--s-fg-faint) 0.7px, transparent 1.2px);
+      background-size: 13px 13px;
+      mask-image: radial-gradient(ellipse at center, rgba(0,0,0,0.45) 18%, transparent 80%);
+      -webkit-mask-image: radial-gradient(ellipse at center, rgba(0,0,0,0.45) 18%, transparent 80%);
+      opacity: 0.6;
       pointer-events: none;
     }
+    /* Faint sweep line that crosses just below the bot — adds life without overlap */
     .figure-wrap::after {
       content: '';
       position: absolute;
-      inset: 0;
-      background:
-        linear-gradient(90deg, transparent, var(--s-border-subtle), transparent),
-        linear-gradient(0deg, transparent, var(--s-border-subtle), transparent);
-      opacity: 0.45;
+      left: 8%;
+      right: 8%;
+      bottom: 16%;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--s-border), transparent);
+      opacity: 0.5;
       pointer-events: none;
     }
+    /* HUD corner brackets inside the figure-wrap */
+    .figure-corner {
+      position: absolute;
+      width: 12px; height: 12px;
+      border: 1px solid var(--s-fg-faint);
+      pointer-events: none;
+      z-index: 3;
+    }
+    .figure-corner.tl { top: 10px; left: 10px;  border-right: none; border-bottom: none; }
+    .figure-corner.tr { top: 10px; right: 10px; border-left: none;  border-bottom: none; }
+    .figure-corner.bl { bottom: 10px; left: 10px;  border-right: none; border-top: none; }
+    .figure-corner.br { bottom: 10px; right: 10px; border-left: none;  border-top: none; }
 
     .robot {
       position: relative;
       width: min(300px, 62vw);
       height: auto;
       display: block;
+      color: var(--s-fg);
       filter: drop-shadow(0 18px 34px rgba(0, 0, 0, 0.48));
       z-index: 2;
       animation: robotFloat 8s ease-in-out infinite;
     }
+    body.light-theme .robot {
+      filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.18));
+    }
     @keyframes robotFloat {
       0%, 100% { transform: translateY(0); }
-      50%      { transform: translateY(-8px); }
+      50%      { transform: translateY(-5px); }
     }
 
     .robot .bot-core {
@@ -497,24 +571,18 @@
       transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
     }
 
-    [data-bot-state="booting"] .bot-eye      { opacity: 0; }
-    [data-bot-state="booting"] .bot-reactor  { opacity: 0.25; }
-    .bot-eye, .bot-reactor                   { transition: opacity 0.6s ease; }
+    [data-bot-state="booting"] .bot-eye     { opacity: 0; }
+    [data-bot-state="booting"] .bot-mouth   { opacity: 0.25; }
+    [data-bot-state="booting"] .bot-antenna { opacity: 0.4; }
+    .bot-eye, .bot-mouth, .bot-antenna { transition: opacity 0.6s ease; }
 
     .robot {
       transition: filter 0.35s ease;
     }
-    [data-bot-state="engaged"]  .robot { filter: drop-shadow(0 18px 38px rgba(0,0,0,0.52)) brightness(1.06); }
-    [data-bot-state="startled"] .robot { filter: drop-shadow(0 18px 42px rgba(0,0,0,0.62)) brightness(1.18); }
-
-    .bot-radar,
-    .bot-antenna,
-    .bot-rivets,
-    .bot-vents,
-    .bot-bars,
-    .bot-status-pin {
-      display: none;
-    }
+    [data-bot-state="engaged"]  .robot { filter: drop-shadow(0 18px 38px rgba(0,0,0,0.52)) brightness(1.08); }
+    [data-bot-state="startled"] .robot { filter: drop-shadow(0 18px 42px rgba(0,0,0,0.62)) brightness(1.2); }
+    body.light-theme [data-bot-state="engaged"]  .robot { filter: drop-shadow(0 14px 28px rgba(0,0,0,0.22)) brightness(0.94); }
+    body.light-theme [data-bot-state="startled"] .robot { filter: drop-shadow(0 14px 32px rgba(0,0,0,0.28)) brightness(0.88); }
 
     /* Click flash — applied to the core for ~360 ms. Uses filter so it
        composes with the JS-set transform without clobbering it. */
@@ -538,7 +606,20 @@
       .ctas { flex-direction: column; align-items: stretch; }
       .btn { width: 100%; justify-content: center; }
       .path-display { letter-spacing: 0.16em; }
-      .shell { padding: 0.9rem; }
+      .shell { padding: 1rem 0.9rem; gap: clamp(0.8rem, 1.6vh, 1.1rem); }
+      .glitch { font-size: clamp(3.2rem, 22vw, 6rem); letter-spacing: 0.25rem; }
+      .message { font-size: clamp(1.4rem, 6.5vw, 2rem); }
+      .description { font-size: 0.9rem; }
+      .figure-wrap { min-height: clamp(240px, 58vw, 320px); }
+      .robot { width: min(260px, 70vw); }
+    }
+    @media (max-width: 380px) {
+      .glitch { font-size: clamp(2.8rem, 24vw, 4.5rem); }
+      .figure-corner { width: 10px; height: 10px; top: 8px; bottom: auto; left: 8px; right: auto; }
+      .figure-corner.tr { left: auto; right: 8px; }
+      .figure-corner.bl { top: auto; bottom: 8px; }
+      .figure-corner.br { top: auto; bottom: 8px; left: auto; right: 8px; }
+      .bot-status { font-size: 8.5px; padding: 3px 8px; }
     }
     @media (max-height: 860px) {
       :root { --pad-y: clamp(0.55rem, 1.1vh, 0.95rem); }
@@ -598,8 +679,8 @@
       </div>
       <h1 class="message">Lost in <span class="highlight">Space</span></h1>
       <p class="description">
-        The page you're looking for has drifted into the void. Try playing my
-        <a href="/Game/" class="link-highlight">Space game</a> while you're here.
+        The page you're looking for has drifted into the void. Try playing
+        <a href="/Game/" class="link-highlight">Zenith Approach</a> while you're here.
       </p>
       <div class="ctas">
         <a href="/" class="btn primary">
@@ -614,247 +695,97 @@
     </div>
 
     <div class="figure-wrap" id="figure-wrap" data-bot-state="booting">
+      <!-- HUD corner brackets -->
+      <span class="figure-corner tl" aria-hidden="true"></span>
+      <span class="figure-corner tr" aria-hidden="true"></span>
+      <span class="figure-corner bl" aria-hidden="true"></span>
+      <span class="figure-corner br" aria-hidden="true"></span>
+
       <!-- HUD status chip — text + LED swap per bot state -->
       <div class="bot-status" id="botStatus" aria-hidden="true">
         <span class="bot-status-led" aria-hidden="true"></span>
         <span class="bot-status-text">BOOTING&hellip;</span>
       </div>
 
-      <svg class="robot" id="robot" viewBox="35 45 250 250" xmlns="http://www.w3.org/2000/svg"
-           role="img" aria-label="Simple SR-404 robot, floating quietly">
+      <svg class="robot" id="robot" viewBox="0 0 320 340" xmlns="http://www.w3.org/2000/svg"
+           role="img" aria-label="SR-404 robot, floating quietly">
         <defs>
-          <!-- Spherical chassis: highlight at top-left to read as a 3D ball. -->
-          <radialGradient id="chassisFill" cx="35%" cy="28%" r="80%">
-            <stop offset="0%"   stop-color="#26262d" stop-opacity="0.98"/>
-            <stop offset="45%"  stop-color="#101013" stop-opacity="0.97"/>
-            <stop offset="100%" stop-color="#000"    stop-opacity="0.92"/>
-          </radialGradient>
-          <!-- Inner glass dome inside the chrome bezel. -->
-          <radialGradient id="domeFill" cx="50%" cy="42%" r="62%">
-            <stop offset="0%"   stop-color="#1a1a20" stop-opacity="0.95"/>
-            <stop offset="100%" stop-color="#040406" stop-opacity="0.95"/>
-          </radialGradient>
-          <!-- Visor band: dark glass with a mid highlight. -->
-          <linearGradient id="visorFill" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%"   stop-color="#0d0d10"/>
-            <stop offset="35%"  stop-color="#1a1a20"/>
-            <stop offset="50%"  stop-color="#2a2a32"/>
-            <stop offset="100%" stop-color="#050507"/>
-          </linearGradient>
-          <linearGradient id="visorHighlight" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%"   stop-color="rgba(255,255,255,0)"/>
-            <stop offset="50%"  stop-color="rgba(255,255,255,0.55)"/>
-            <stop offset="100%" stop-color="rgba(255,255,255,0)"/>
-          </linearGradient>
-          <!-- Top "specular" highlight on the dome -->
-          <radialGradient id="domeShine" cx="40%" cy="22%" r="32%">
-            <stop offset="0%"   stop-color="rgba(255,255,255,0.45)"/>
-            <stop offset="60%"  stop-color="rgba(255,255,255,0.10)"/>
-            <stop offset="100%" stop-color="rgba(255,255,255,0)"/>
-          </radialGradient>
-          <!-- Reactor core gradient -->
-          <radialGradient id="coreFill" cx="50%" cy="50%" r="50%">
-            <stop offset="0%"   stop-color="#fff"/>
-            <stop offset="40%"  stop-color="#fff" stop-opacity="0.9"/>
-            <stop offset="100%" stop-color="#fff" stop-opacity="0"/>
-          </radialGradient>
-          <!-- Antenna orb -->
-          <radialGradient id="antennaOrb" cx="35%" cy="35%" r="65%">
-            <stop offset="0%"   stop-color="#fff"/>
-            <stop offset="70%"  stop-color="#fff" stop-opacity="0.6"/>
-            <stop offset="100%" stop-color="#fff" stop-opacity="0"/>
-          </radialGradient>
-          <!-- Radar sweep -->
-          <linearGradient id="radarSweep" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%"   stop-color="rgba(255,255,255,0)"/>
-            <stop offset="80%"  stop-color="rgba(255,255,255,0.25)"/>
-            <stop offset="100%" stop-color="rgba(255,255,255,0.65)"/>
-          </linearGradient>
-          <!-- Soft outer glow -->
-          <filter id="botGlow" x="-30%" y="-30%" width="160%" height="160%">
-            <feGaussianBlur stdDeviation="2.2" result="b1"/>
+          <!-- Soft outer glow on strokes -->
+          <filter id="botGlow" x="-20%" y="-20%" width="140%" height="140%">
+            <feGaussianBlur stdDeviation="1.4" result="b1"/>
             <feMerge>
               <feMergeNode in="b1"/>
               <feMergeNode in="SourceGraphic"/>
             </feMerge>
           </filter>
-          <!-- LED bloom -->
+          <!-- LED bloom for pupils + antenna orb -->
           <filter id="ledGlow" x="-50%" y="-50%" width="200%" height="200%">
-            <feGaussianBlur stdDeviation="2.4" result="b1"/>
-            <feGaussianBlur stdDeviation="5"   result="b2"/>
+            <feGaussianBlur stdDeviation="2"   result="b1"/>
+            <feGaussianBlur stdDeviation="4.5" result="b2"/>
             <feMerge>
               <feMergeNode in="b2"/>
               <feMergeNode in="b1"/>
               <feMergeNode in="SourceGraphic"/>
             </feMerge>
           </filter>
-          <!-- Clip the radar sweep + dome shine to the chassis circle. -->
-          <clipPath id="chassisClip">
-            <circle cx="160" cy="170" r="105"/>
-          </clipPath>
-          <!-- Clip the visor band content -->
-          <clipPath id="visorClip">
-            <ellipse cx="160" cy="158" rx="68" ry="18"/>
-          </clipPath>
         </defs>
 
-        <!-- ====== Radar sweep behind the chassis (clipped to the circle) ====== -->
-        <g class="bot-radar" clip-path="url(#chassisClip)" opacity="0.45">
-          <rect x="160" y="65" width="220" height="220" fill="url(#radarSweep)" transform-origin="160 170">
-            <animateTransform attributeName="transform" type="rotate"
-                              from="0 160 170" to="360 160 170" dur="6s" repeatCount="indefinite"/>
-          </rect>
-        </g>
-
-        <!-- ====== Antenna assembly (above the head) ====== -->
-        <g class="bot-antenna" filter="url(#botGlow)">
-          <line x1="160" y1="65" x2="160" y2="22" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity="0.9"/>
-          <line x1="155" y1="42" x2="165" y2="42" stroke="#fff" stroke-width="1.5" stroke-linecap="round" opacity="0.55"/>
-          <!-- Three expanding frequency rings -->
-          <circle cx="160" cy="18" r="10" fill="none" stroke="#fff" stroke-width="0.6" stroke-opacity="0.35">
-            <animate attributeName="r" values="10;18;22" dur="1.8s" repeatCount="indefinite"/>
-            <animate attributeName="stroke-opacity" values="0.6;0.1;0" dur="1.8s" repeatCount="indefinite"/>
-          </circle>
-          <circle cx="160" cy="18" r="10" fill="none" stroke="#fff" stroke-width="0.6" stroke-opacity="0.35">
-            <animate attributeName="r" values="10;18;22" dur="1.8s" begin="0.6s" repeatCount="indefinite"/>
-            <animate attributeName="stroke-opacity" values="0.6;0.1;0" dur="1.8s" begin="0.6s" repeatCount="indefinite"/>
-          </circle>
-          <circle cx="160" cy="18" r="10" fill="none" stroke="#fff" stroke-width="0.6" stroke-opacity="0.35">
-            <animate attributeName="r" values="10;18;22" dur="1.8s" begin="1.2s" repeatCount="indefinite"/>
-            <animate attributeName="stroke-opacity" values="0.6;0.1;0" dur="1.8s" begin="1.2s" repeatCount="indefinite"/>
-          </circle>
-          <!-- Orb halo + core -->
-          <circle cx="160" cy="18" r="14" fill="url(#antennaOrb)" opacity="0.85"/>
-          <circle cx="160" cy="18" r="5.5" fill="#fff">
-            <animate attributeName="r"       values="5.5;7;5.5" dur="1.4s" repeatCount="indefinite"/>
-            <animate attributeName="opacity" values="1;0.7;1"   dur="1.4s" repeatCount="indefinite"/>
-          </circle>
-        </g>
-
-        <!-- ====== Core (head + everything that tracks the cursor) ====== -->
+        <!-- ====== Core: everything tracks the cursor via JS transform ====== -->
         <g class="bot-core" id="bot-core">
-          <!-- Spherical chrome bezel: outer ring -->
-          <circle cx="160" cy="170" r="105"
-                  fill="url(#chassisFill)" stroke="#fff" stroke-width="1.4" stroke-opacity="0.8"
+          <!-- Antenna: line + glowing orb + a single sonar ring -->
+          <g class="bot-antenna">
+            <line x1="160" y1="76" x2="160" y2="28"
+                  stroke="currentColor" stroke-width="2.4" stroke-linecap="round"
+                  stroke-opacity="0.9" filter="url(#botGlow)"/>
+            <circle cx="160" cy="22" r="6" fill="currentColor" filter="url(#ledGlow)">
+              <animate attributeName="r" values="6;6.8;6" dur="2.4s" repeatCount="indefinite"/>
+            </circle>
+            <circle cx="160" cy="22" r="6" fill="none" stroke="currentColor" stroke-width="0.9">
+              <animate attributeName="r" values="6;14;20" dur="2.8s" repeatCount="indefinite"/>
+              <animate attributeName="stroke-opacity" values="0.55;0.1;0" dur="2.8s" repeatCount="indefinite"/>
+            </circle>
+          </g>
+
+          <!-- Head: single clean outline -->
+          <circle cx="160" cy="190" r="118"
+                  fill="none" stroke="currentColor" stroke-width="2.5"
                   filter="url(#botGlow)"/>
 
-          <!-- Inner dome (slightly smaller, darker glass) -->
-          <circle cx="160" cy="170" r="92" fill="url(#domeFill)" stroke="#fff" stroke-width="0.6" stroke-opacity="0.22"/>
-
-          <!-- Top specular highlight — sells the spherical 3D feel -->
-          <g clip-path="url(#chassisClip)" opacity="0.9">
-            <ellipse cx="128" cy="118" rx="56" ry="34" fill="url(#domeShine)"/>
-          </g>
-
-          <!-- Thin equatorial seam — implies "two hemispheres" without busy detail -->
-          <line x1="62" y1="170" x2="258" y2="170"
-                stroke="#fff" stroke-width="0.5" stroke-opacity="0.12" stroke-dasharray="2 6"/>
-
-          <!-- Eight rivets evenly distributed around the perimeter -->
-          <g class="bot-rivets" fill="#fff" opacity="0.5">
-            <circle cx="160" cy="65"  r="1.6"/>
-            <circle cx="234" cy="96"  r="1.6"/>
-            <circle cx="265" cy="170" r="1.6"/>
-            <circle cx="234" cy="244" r="1.6"/>
-            <circle cx="160" cy="275" r="1.6"/>
-            <circle cx="86"  cy="244" r="1.6"/>
-            <circle cx="55"  cy="170" r="1.6"/>
-            <circle cx="86"  cy="96"  r="1.6"/>
-          </g>
-
-          <!-- Curved side vents that follow the sphere surface -->
-          <g class="bot-vents" fill="none" stroke="#fff" stroke-width="0.7" stroke-opacity="0.22" stroke-linecap="round">
-            <path d="M 64 156 A 100 100 0 0 1 64 184"/>
-            <path d="M 70 148 A 96 96 0 0 1 70 192"/>
-            <path d="M 256 156 A 100 100 0 0 0 256 184"/>
-            <path d="M 250 148 A 96 96 0 0 0 250 192"/>
-          </g>
-
-          <!-- ====== Visor (wraparound dark-glass band) ====== -->
-          <g class="bot-visor">
-            <ellipse cx="160" cy="158" rx="68" ry="18"
-                     fill="url(#visorFill)" stroke="#fff" stroke-width="0.9" stroke-opacity="0.55"/>
-            <!-- Inner thin highlight along the top edge -->
-            <path d="M 96 152 Q 160 144 224 152" fill="none" stroke="#fff" stroke-width="0.6" stroke-opacity="0.45"/>
-
-            <!-- Scanline pattern (clipped to the ellipse) -->
-            <g clip-path="url(#visorClip)" opacity="0.18">
-              <line x1="92" y1="148" x2="228" y2="148" stroke="#fff" stroke-width="0.5"/>
-              <line x1="92" y1="154" x2="228" y2="154" stroke="#fff" stroke-width="0.5"/>
-              <line x1="92" y1="160" x2="228" y2="160" stroke="#fff" stroke-width="0.5"/>
-              <line x1="92" y1="166" x2="228" y2="166" stroke="#fff" stroke-width="0.5"/>
-              <line x1="92" y1="172" x2="228" y2="172" stroke="#fff" stroke-width="0.5"/>
-            </g>
-
-            <!-- Sliding reflection across the visor -->
-            <g clip-path="url(#visorClip)">
-              <rect x="-80" y="138" width="80" height="42" fill="url(#visorHighlight)" opacity="0.6">
-                <animate attributeName="x" values="-80;260" dur="5.5s" repeatCount="indefinite"/>
-              </rect>
-            </g>
-
-            <!-- ====== Eye LEDs — translated by JS to track the cursor ====== -->
-            <g class="bot-eye" id="leftEye">
-              <circle cx="135" cy="158" r="6.5" fill="rgba(255,255,255,0.08)" stroke="#fff" stroke-width="0.9" stroke-opacity="0.45"/>
-              <circle class="bot-pupil" cx="135" cy="158" r="3.2" fill="#fff" filter="url(#ledGlow)">
-                <animate attributeName="r" values="3.2;3.2;0.2;3.2" keyTimes="0;0.92;0.96;1" dur="5s" repeatCount="indefinite"/>
-              </circle>
-            </g>
-            <g class="bot-eye" id="rightEye">
-              <circle cx="185" cy="158" r="6.5" fill="rgba(255,255,255,0.08)" stroke="#fff" stroke-width="0.9" stroke-opacity="0.45"/>
-              <circle class="bot-pupil" cx="185" cy="158" r="3.2" fill="#fff" filter="url(#ledGlow)">
-                <animate attributeName="r" values="3.2;3.2;0.2;3.2" keyTimes="0;0.92;0.96;1" dur="5s" begin="0.08s" repeatCount="indefinite"/>
-              </circle>
-            </g>
-          </g>
-
-          <!-- ====== Reactor core (chest crystal, inside the dome) ====== -->
-          <g class="bot-reactor">
-            <path d="M 160 198 L 178 216 L 160 234 L 142 216 Z"
-                  fill="rgba(255,255,255,0.04)" stroke="#fff" stroke-width="0.9" stroke-opacity="0.55"/>
-            <circle cx="160" cy="216" r="11" fill="url(#coreFill)" opacity="0.85">
-              <animate attributeName="opacity" values="0.55;1;0.55" dur="2.8s" repeatCount="indefinite"/>
-              <animate attributeName="r"       values="8;13;8"       dur="2.8s" repeatCount="indefinite"/>
+          <!-- ====== Eye pupils — symmetric soft dots that track the cursor ====== -->
+          <g class="bot-eye" id="leftEye">
+            <circle class="bot-pupil" cx="135" cy="180" r="6"
+                    fill="currentColor" filter="url(#ledGlow)">
+              <animate attributeName="r" values="6;6;0.4;6"
+                       keyTimes="0;0.93;0.97;1" dur="5.4s" repeatCount="indefinite"/>
             </circle>
-            <circle cx="160" cy="216" r="2.4" fill="#fff" filter="url(#ledGlow)"/>
+          </g>
+          <g class="bot-eye" id="rightEye">
+            <circle class="bot-pupil" cx="185" cy="180" r="6"
+                    fill="currentColor" filter="url(#ledGlow)">
+              <animate attributeName="r" values="6;6;0.4;6"
+                       keyTimes="0;0.93;0.97;1" dur="5.4s" begin="0.05s" repeatCount="indefinite"/>
+            </circle>
           </g>
 
-          <!-- ====== Rolling data bar strip below the reactor ====== -->
-          <g class="bot-bars" transform="translate(120 250)">
-            <rect x="0"  y="0" width="12" height="3" rx="1" fill="#fff" opacity="0.85">
-              <animate attributeName="opacity" values="0.3;1;0.3" dur="1.4s" repeatCount="indefinite"/>
-            </rect>
-            <rect x="16" y="0" width="12" height="3" rx="1" fill="#fff" opacity="0.85">
-              <animate attributeName="opacity" values="0.3;1;0.3" dur="1.4s" begin="0.18s" repeatCount="indefinite"/>
-            </rect>
-            <rect x="32" y="0" width="12" height="3" rx="1" fill="#fff" opacity="0.85">
-              <animate attributeName="opacity" values="0.3;1;0.3" dur="1.4s" begin="0.36s" repeatCount="indefinite"/>
-            </rect>
-            <rect x="48" y="0" width="12" height="3" rx="1" fill="#fff" opacity="0.85">
-              <animate attributeName="opacity" values="0.3;1;0.3" dur="1.4s" begin="0.54s" repeatCount="indefinite"/>
-            </rect>
-            <rect x="64" y="0" width="12" height="3" rx="1" fill="#fff" opacity="0.85">
-              <animate attributeName="opacity" values="0.3;1;0.3" dur="1.4s" begin="0.72s" repeatCount="indefinite"/>
-            </rect>
-            <rect x="80" y="0" width="12" height="3" rx="1" fill="#fff" opacity="0.85">
-              <animate attributeName="opacity" values="0.3;1;0.3" dur="1.4s" begin="0.9s" repeatCount="indefinite"/>
-            </rect>
+          <!-- Mouth: simple capsule -->
+          <g class="bot-mouth">
+            <rect x="146" y="232" width="28" height="6" rx="3"
+                  fill="none" stroke="currentColor" stroke-width="1.8"
+                  stroke-linecap="round"/>
           </g>
-        </g>
-
-        <!-- ====== Status pin (rotating arc beneath the bot) ====== -->
-        <g class="bot-status-pin" transform="translate(160 297)">
-          <circle cx="0" cy="0" r="14" fill="none" stroke="#fff" stroke-width="0.6" stroke-opacity="0.25"/>
-          <circle cx="0" cy="0" r="14" fill="none" stroke="#fff" stroke-width="1.4"
-                  stroke-linecap="round" stroke-dasharray="22 70" transform-origin="0 0">
-            <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="3s" repeatCount="indefinite"/>
-          </circle>
-          <text x="0" y="3" text-anchor="middle" fill="#fff" opacity="0.55"
-                font-family="JetBrains Mono, monospace" font-size="6" letter-spacing="1.4">SR-404</text>
         </g>
       </svg>
     </div>
   </div>
+
+  <footer class="shell-footer" aria-hidden="true">
+    <span class="footer-bit footer-status">
+      <span class="footer-led"></span>
+      <span>STATUS &middot; NOT_FOUND</span>
+    </span>
+    <span class="footer-bit footer-route">ROUTE &middot; VOID</span>
+    <span class="footer-bit footer-uptime"><span id="uptime">T+ 00:00</span></span>
+  </footer>
 </main>
 
 <script>
@@ -865,7 +796,24 @@
     initHalftoneCanvas();
     initParticleSystem();
     initMouseGlow();
+    initUptime();
   });
+
+  /* Footer uptime — ticks once per second, format T+ MM:SS.
+     Padded to a fixed width so neighboring text doesn't reflow. */
+  function initUptime() {
+    const el = document.getElementById('uptime');
+    if (!el) return;
+    const start = Date.now();
+    function tick() {
+      const e = Math.max(0, Math.floor((Date.now() - start) / 1000));
+      const m = String(Math.floor(e / 60) % 100).padStart(2, '0');
+      const s = String(e % 60).padStart(2, '0');
+      el.textContent = `T+ ${m}:${s}`;
+    }
+    tick();
+    setInterval(tick, 1000);
+  }
 
   function initPathDisplay() {
     const pathEl = document.getElementById('path-text');
@@ -941,12 +889,14 @@
     document.addEventListener('mousemove', (e) => {
       const cx = window.innerWidth / 2;
       const cy = window.innerHeight / 2;
-      const dx = (e.clientX - cx) / cx;
-      const dy = (e.clientY - cy) / cy;
-      tRotY = dx * 24;
-      tRotX = -dy * 18;
-      tEyeX = dx * 5;
-      tEyeY = dy * 4;
+      const dx = Math.max(-1, Math.min(1, (e.clientX - cx) / cx));
+      const dy = Math.max(-1, Math.min(1, (e.clientY - cy) / cy));
+      // Subtler head rotation — was 24/18, felt like gyrating
+      tRotY = dx * 14;
+      tRotX = -dy * 10;
+      // Eye offset stays small so pupils don't drift outside the sockets
+      tEyeX = dx * 4;
+      tEyeY = dy * 3;
       lastMouseAt = performance.now();
       if (state === 'idle' || state === 'tracking' || state === 'engaged') {
         setState(normalState());
@@ -968,15 +918,15 @@
       if (e.target.closest('a, button, input, textarea, label')) return;
       const cx = window.innerWidth / 2;
       const cy = window.innerHeight / 2;
-      const dx = (e.clientX - cx) / cx;
-      const dy = (e.clientY - cy) / cy;
-      // Exaggerated snap-look — spring overshoots and settles.
-      tRotY = dx * 32;
-      tRotX = -dy * 24;
-      tEyeX = dx * 6;
-      tEyeY = dy * 5;
-      vRotX += 1.2;  // give the spring a kick so we get a real settle wobble
-      vRotY += 1.2;
+      const dx = Math.max(-1, Math.min(1, (e.clientX - cx) / cx));
+      const dy = Math.max(-1, Math.min(1, (e.clientY - cy) / cy));
+      // Snap-look — a touch more than tracking but still calm.
+      tRotY = dx * 20;
+      tRotX = -dy * 14;
+      tEyeX = dx * 5;
+      tEyeY = dy * 4;
+      vRotX += 0.7;  // give the spring a kick so we get a real settle wobble
+      vRotY += 0.7;
       setState('startled');
       core.classList.remove('is-flashing');
       // Force reflow so the keyframe re-runs on rapid clicks
@@ -999,21 +949,24 @@
       return;
     }
 
-    // ----- Idle saccades — random eye flicks every 2-4 s. -----
+    // ----- Idle saccades — small random eye flicks every 2-4 s.
+    // Range capped to ~6px so pupils stay inside their sockets. ---
     function maybeSaccade(now) {
       if (state !== 'idle') return;
       if (now >= saccadeUntil) { saccX = 0; saccY = 0; }
       if (now < nextSaccadeAt) return;
-      saccX = (Math.random() - 0.5) * 18;
-      saccY = (Math.random() - 0.5) * 7;
+      saccX = (Math.random() - 0.5) * 12;
+      saccY = (Math.random() - 0.5) * 5;
       saccadeUntil = now + 180 + Math.random() * 220;
-      nextSaccadeAt = saccadeUntil + 1600 + Math.random() * 2400;
+      nextSaccadeAt = saccadeUntil + 1800 + Math.random() * 2400;
     }
 
     // ----- Main loop -----
-    const STIFF = 0.10;   // spring constant — how hard it pulls to target
-    const DAMP  = 0.78;   // damping — 1.0 would oscillate forever, <1 settles
-    const EYE_LERP = 0.20;
+    // Spring constants tuned for an "alive but settled" feel:
+    //  - lower stiffness + higher damping = smoother settle, no jittery overshoot
+    const STIFF = 0.075;
+    const DAMP  = 0.84;
+    const EYE_LERP = 0.18;
     const PUP_LERP = 0.12;
 
     function tick() {
@@ -1046,7 +999,9 @@
 
       if (leftEye)  leftEye.style.transform  = `translate(${cEyeX.toFixed(2)}px, ${cEyeY.toFixed(2)}px)`;
       if (rightEye) rightEye.style.transform = `translate(${cEyeX.toFixed(2)}px, ${cEyeY.toFixed(2)}px)`;
-      core.style.transform = `perspective(900px) rotateY(${cRotY.toFixed(2)}deg) rotateX(${cRotX.toFixed(2)}deg)`;
+      // Larger perspective (1400px vs 900) reads as a more distant camera —
+      // identical rotation angles look subtler, less "gyrating".
+      core.style.transform = `perspective(1400px) rotateY(${cRotY.toFixed(2)}deg) rotateX(${cRotX.toFixed(2)}deg)`;
       if (figureWrap) figureWrap.style.setProperty('--pupil-scale', cPup.toFixed(3));
 
       requestAnimationFrame(tick);
@@ -1076,8 +1031,8 @@
     function draw() {
       const w = canvas.width, h = canvas.height;
       const ink = getInkRgb();
-      const cols = Math.max(40, Math.floor(w / 28));
-      const rows = Math.max(25, Math.floor(h / 28));
+      const cols = Math.max(50, Math.floor(w / 20));
+      const rows = Math.max(32, Math.floor(h / 20));
       const cw = w / cols, ch = h / rows;
       ctx.clearRect(0, 0, w, h);
       for (let y = 0; y <= rows; y++) {
@@ -1087,12 +1042,12 @@
           const d  = Math.sqrt(dx * dx + dy * dy);
           const wave  = Math.sin(d * 14 - t) * 0.5 + 0.5;
           const wave2 = Math.cos(t * 0.3 + x * 0.05) * Math.sin(t * 0.3 + y * 0.05);
-          const r = Math.max(0, (wave + wave2 * 0.3) * 3.2);
-          if (r > 0.5) {
+          const r = Math.max(0, (wave + wave2 * 0.3) * 3.6);
+          if (r > 0.4) {
             const px = x * cw + Math.sin(t * 0.3 + x * 0.03) * 3;
             const py = y * ch + Math.cos(t * 0.3 + y * 0.03) * 3;
             ctx.beginPath();
-            ctx.fillStyle = `rgba(${ink},${0.05 + wave * 0.16})`;
+            ctx.fillStyle = `rgba(${ink},${0.12 + wave * 0.32})`;
             ctx.arc(px, py, r, 0, 6.2832);
             ctx.fill();
           }
