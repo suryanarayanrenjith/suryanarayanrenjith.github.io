@@ -1584,7 +1584,10 @@ function isDesktop() {
                             
                             window.addEventListener('bgAudioStateChange', (event) => {
                                 const playing = !!(event.detail && event.detail.playing);
-                                if (!playing && document.body.classList.contains('experimental-audio-viz')) {
+                                // Ignore pauses that come from the tab-visibility
+                                // handler — the user still wants their viz on,
+                                // it just goes quiet for as long as we're hidden.
+                                if (!playing && !window.__bgmTabAutoPaused && document.body.classList.contains('experimental-audio-viz')) {
                                     toggleExperimentalFeature('audioViz', false);
                                 }
                             });
@@ -2744,6 +2747,61 @@ function isDesktop() {
         }
     });
     }
+
+    // -----------------------------------------------------------------
+    // Background-music tab-visibility behavior — applies globally.
+    //
+    // The audio element is a singleton on `window.__bgAudio` and lives
+    // for the lifetime of the page, so this single handler covers
+    // *every* in-page section (home / about / projects / resume / links
+    // / CLI / any modal overlay) — sections are just CSS swaps inside
+    // one document. We pause the BGM whenever the page is no longer
+    // visible to the user, then resume on return — but only if
+    //   (a) we were the ones who paused it (a manually muted page
+    //       stays muted), and
+    //   (b) the user's intent in sessionStorage is still "music on"
+    //       (a click on the mute button while tabbed away won't
+    //       auto-undo itself).
+    //
+    // We set window.__bgmTabAutoPaused around the pause call so the
+    // audio-visualizer's "pause = turn the viz off" rule can skip
+    // visibility-driven pauses and stay on for the user.
+    //
+    // We listen to FOUR events for full coverage:
+    //   • visibilitychange — desktop alt-tab / switch tab / minimize
+    //   • window 'blur'    — desktop focus loss without minimizing
+    //   • window 'pagehide'/'pageshow' — iOS Safari bfcache cycle
+    // Any one of them firing is enough to pause; whichever fires last
+    // on return triggers the resume.
+    // -----------------------------------------------------------------
+    function __bgmPauseForVisibility() {
+        if (!audio.paused && sessionStorage.getItem('musicPlaying') === 'true') {
+            window.__bgmTabAutoPaused = true;
+            try { audio.pause(); } catch (_) {}
+        }
+    }
+    function __bgmResumeForVisibility() {
+        if (!window.__bgmTabAutoPaused) return;
+        window.__bgmTabAutoPaused = false;
+        if (sessionStorage.getItem('musicPlaying') !== 'true') return;
+        var resumeP;
+        try { resumeP = audio.play(); } catch (_) { resumeP = null; }
+        if (resumeP && typeof resumeP.catch === 'function') {
+            resumeP.catch(function() { markAudioPlaybackUnavailable('autoplay-rejected'); });
+        }
+    }
+    document.addEventListener('visibilitychange', function() {
+        if (document.hidden) __bgmPauseForVisibility();
+        else __bgmResumeForVisibility();
+    });
+    // Window blur covers focus-loss that doesn't fire visibilitychange
+    // (e.g., clicking onto a non-minimized window beside the browser).
+    window.addEventListener('blur', __bgmPauseForVisibility);
+    window.addEventListener('focus', __bgmResumeForVisibility);
+    // iOS Safari bfcache: pagehide can fire without visibilitychange
+    // when the user swipes to the home screen / switches apps.
+    window.addEventListener('pagehide', __bgmPauseForVisibility);
+    window.addEventListener('pageshow', __bgmResumeForVisibility);
 
     function preloadAudio() {
         audio.preload = 'auto';
