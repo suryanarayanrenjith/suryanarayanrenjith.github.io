@@ -2771,7 +2771,7 @@ function isDesktop() {
     }
     canAutoCollapse = !__isMobile;
     if (canAutoCollapse) {
-    scheduleAutoCollapse(20000);
+    scheduleAutoCollapse(6000);
 
     onHeaderMouseEnter = function() {
         expandHeader();
@@ -2782,7 +2782,7 @@ function isDesktop() {
 
     onHeaderMouseLeave = function() {
         autoCollapse();
-        scheduleAutoCollapse(20000);
+        scheduleAutoCollapse(6000);
     };
 
     header.addEventListener('mouseenter', onHeaderMouseEnter);
@@ -2901,7 +2901,7 @@ function isDesktop() {
             animationsTriggered = true;
         }
         if (canAutoCollapse) {
-            scheduleAutoCollapse(12000);
+            scheduleAutoCollapse(5000);
         }
     }
 
@@ -2971,7 +2971,7 @@ function isDesktop() {
             animationsTriggered = true;
         }
         if (canAutoCollapse) {
-            scheduleAutoCollapse(12000);
+            scheduleAutoCollapse(5000);
         }
         if (sessionStorage.getItem('musicPlaying') === 'true') {
             audio.play().then(() => {
@@ -2995,7 +2995,7 @@ function isDesktop() {
             animationsTriggered = true;
         }
         if (canAutoCollapse) {
-            scheduleAutoCollapse(12000);
+            scheduleAutoCollapse(5000);
         }
         if (sessionStorage.getItem('musicPlaying') === 'true') {
             audio.play().then(() => {
@@ -3536,57 +3536,22 @@ document.addEventListener('DOMContentLoaded', function() {
   });
 </script>
 
-    <!-- ============ PERFORMANCE GUARD (adaptive, self-healing) ============ -->
+    <!-- ============ BACKGROUND-ANIMATION PAUSE (while an overlay is open) ============ -->
     <script>
     (function () {
         var body = document.body;
-        var KEY = 'suryaPerfLite';
 
-        function enableLite(persist) {
-            if (!body.classList.contains('perf-lite')) body.classList.add('perf-lite');
-            if (persist) { try { localStorage.setItem(KEY, '1'); } catch (e) {} }
-        }
-
-        // Sticky: this device already proved it struggles with heavy blur.
-        try { if (localStorage.getItem(KEY) === '1') enableLite(false); } catch (e) {}
-
-        // Heuristic: obviously constrained devices start lite straight away.
-        var mem = navigator.deviceMemory;
-        if ((typeof mem === 'number' && mem <= 2) ||
-            (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
-            enableLite(false);
-        }
+        // Clean up the retired perf-lite flag so no device is stuck de-frosted.
+        try { localStorage.removeItem('suryaPerfLite'); } catch (e) {}
+        body.classList.remove('perf-lite');
 
         // Flag the background canvas loops poll to idle while an overlay covers
-        // the screen (nothing visible to animate behind a blurred/solid panel).
+        // the screen — nothing is visible to animate behind a full-screen panel,
+        // so the starfield + audio visualizer stop drawing until it closes.
         window.__bgPausedForOverlay = window.__bgPausedForOverlay || false;
 
-        // Adaptive jank guard — samples frame cadence ONLY while an overlay is
-        // open. On sustained jank it drops to perf-lite (kills backdrop blur)
-        // and remembers, so a device is janky at most once. Capable machines
-        // sample a few seconds of smooth frames and stop with no residual cost.
-        var monitoring = false, raf = 0, lastT = 0, jank = 0, frames = 0;
-
-        function sample(now) {
-            if (!monitoring) return;
-            var dt = now - lastT; lastT = now;
-            frames++;
-            // One catastrophic stall (a hard hang) → degrade immediately.
-            if (dt > 400) { enableLite(true); monitoring = false; return; }
-            if (dt > 48) jank++;
-            if (jank >= 8) { enableLite(true); monitoring = false; return; }
-            if (frames >= 220) { monitoring = false; return; } // ~4s smooth → trust it
-            raf = requestAnimationFrame(sample);
-        }
-        function startGuard() {
-            if (monitoring || body.classList.contains('perf-lite')) return;
-            monitoring = true; jank = 0; frames = 0; lastT = performance.now();
-            raf = requestAnimationFrame(sample);
-        }
-        function stopGuard() { monitoring = false; if (raf) { cancelAnimationFrame(raf); raf = 0; } }
-
-        // One observer drives BOTH the perf guard and the background-animation
-        // pause — without touching any overlay open/close logic.
+        // One observer, no open/close-logic changes: flip the pause flag whenever
+        // the terminal, command palette, or info modal is shown/hidden.
         var OVERLAY = ['cli-overlay-open', 'command-palette-lock', 'shortcuts-open'];
         var wasActive = false;
         function active() {
@@ -3600,7 +3565,6 @@ document.addEventListener('DOMContentLoaded', function() {
             if (a === wasActive) return;
             wasActive = a;
             window.__bgPausedForOverlay = a;
-            if (a) startGuard(); else stopGuard();
         }
         try {
             new MutationObserver(onChange).observe(body, { attributes: true, attributeFilter: ['class'] });
@@ -4411,8 +4375,8 @@ function isOldBrowser() {
     padding: 8px 22px !important;
     background-color: rgba(10, 10, 10, 0.55) !important;
     border-color: rgba(255, 255, 255, 0.14) !important;
-    backdrop-filter: blur(13px) saturate(140%) !important;
-    -webkit-backdrop-filter: blur(13px) saturate(140%) !important;
+    backdrop-filter: blur(8px) saturate(140%) !important;
+    -webkit-backdrop-filter: blur(8px) saturate(140%) !important;
   }
   body.cli-overlay-open .menu-bar > ul > li {
     transition: opacity 220ms ease, transform 220ms cubic-bezier(0.4, 0, 0.2, 1), max-width 280ms ease;
@@ -4494,11 +4458,13 @@ function isOldBrowser() {
       0deg,
       transparent 0,
       transparent 2px,
-      rgba(255, 255, 255, 0.025) 2px,
-      rgba(255, 255, 255, 0.025) 3px
+      rgba(255, 255, 255, 0.03) 2px,
+      rgba(255, 255, 255, 0.03) 3px
     );
-    mix-blend-mode: overlay;
-    opacity: 0.6;
+    /* mix-blend-mode: overlay removed — a full-screen blend layer forced an
+       expensive per-frame compositor pass (the main terminal stutter). Plain
+       alpha at a hair more opacity reads identically over the dark UI. */
+    opacity: 0.5;
     z-index: 9;
   }
 
@@ -4670,9 +4636,9 @@ function isOldBrowser() {
   .cli-terminal-overlay .terminal {
     padding: 0;
     /* Match the main page's pure-black aesthetic + the header's translucent backdrop */
-    background: rgba(0, 0, 0, 0.78);
-    backdrop-filter: blur(16px) saturate(140%);
-    -webkit-backdrop-filter: blur(16px) saturate(140%);
+    background: rgba(0, 0, 0, 0.9);
+    backdrop-filter: blur(9px) saturate(140%);
+    -webkit-backdrop-filter: blur(9px) saturate(140%);
     color: var(--s-fg, #fff);
     overflow-y: auto;
     max-height: 78vh;
@@ -4715,8 +4681,8 @@ function isOldBrowser() {
     font-weight: 500;
     letter-spacing: 0.4px;
     background: linear-gradient(180deg, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.86) 100%);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
     border-bottom: 1px solid var(--s-header-border, rgba(255, 255, 255, 0.18));
     position: sticky;
     top: 0;
@@ -4826,8 +4792,8 @@ function isOldBrowser() {
     height: 24px;
     padding: 0 16px;
     background: rgba(0, 0, 0, 0.92);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
     border-top: 1px solid rgba(255, 255, 255, 0.1);
     font-family: 'JetBrains Mono', monospace;
     font-size: 10.5px;
@@ -5052,8 +5018,8 @@ function isOldBrowser() {
     gap: 10px;
     padding: 9px 18px 9px 14px;
     background: rgba(18, 18, 22, 0.78);
-    backdrop-filter: blur(13px) saturate(140%);
-    -webkit-backdrop-filter: blur(13px) saturate(140%);
+    backdrop-filter: blur(8px) saturate(140%);
+    -webkit-backdrop-filter: blur(8px) saturate(140%);
     border: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: 999px;
     color: rgba(255, 255, 255, 0.92);
@@ -5136,8 +5102,8 @@ function isOldBrowser() {
       0 0 0 1px rgba(255, 255, 255, 0.04),
       0 18px 48px rgba(0, 0, 0, 0.55),
       0 0 24px rgba(255, 255, 255, 0.10);
-    backdrop-filter: blur(18px) saturate(140%);
-    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    backdrop-filter: blur(9px) saturate(140%);
+    -webkit-backdrop-filter: blur(9px) saturate(140%);
     transition: opacity 280ms ease, transform 320ms cubic-bezier(0.16, 1, 0.3, 1);
     max-width: min(560px, 88vw);
     text-align: center;
@@ -5359,8 +5325,8 @@ function isOldBrowser() {
     inset: 0 !important;
     z-index: 2147483646 !important;
     background: rgba(0, 0, 0, 0.86) !important;
-    backdrop-filter: blur(14px) saturate(140%);
-    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    backdrop-filter: blur(8px) saturate(140%);
+    -webkit-backdrop-filter: blur(8px) saturate(140%);
     display: none;
     align-items: center;
     justify-content: center;
@@ -5601,8 +5567,8 @@ function isOldBrowser() {
   }
   body.light-theme .cli-overlay-fade {
     background: rgba(245, 245, 245, 0.62);
-    backdrop-filter: blur(18px) saturate(120%);
-    -webkit-backdrop-filter: blur(18px) saturate(120%);
+    backdrop-filter: blur(9px) saturate(120%);
+    -webkit-backdrop-filter: blur(9px) saturate(120%);
   }
   body.light-theme .cli-desktop { background: transparent; }
   body.light-theme .cli-terminal-overlay .status-led {
@@ -8064,16 +8030,6 @@ function isOldBrowser() {
     overlayEl.classList.remove('is-booted');
     overlayEl.classList.remove('is-spawning');
     void overlayEl.offsetWidth;
-
-    // perf-lite: show the terminal instantly with no glitch FX. The animated
-    // filter pass below rasterises the whole panel (incl. its backdrop-filter
-    // children) every frame — exactly what we avoid on constrained devices.
-    if (document.body.classList.contains('perf-lite')) {
-      overlayEl.classList.add('is-booted');
-      if (inputEl) inputEl.focus();
-      return;
-    }
-
     overlayEl.classList.add('is-booted', 'is-spawning');
 
     if (typeof window.anime === 'function') {

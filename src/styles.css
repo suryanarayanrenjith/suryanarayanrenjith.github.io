@@ -25,13 +25,13 @@
     --s-header-bg: rgba(0, 0, 0, 0.6);
     --s-header-border: rgba(255, 255, 255, 0.2);
     --s-overlay-bg: rgba(0, 0, 0, 0.85);
-    --s-backdrop-bg: rgba(0, 0, 0, 0.48);
+    --s-backdrop-bg: rgba(0, 0, 0, 0.72);
 
     --s-modal-bg: #000;
     --s-modal-border: #333;
 
-    --s-palette-bg: rgba(0, 0, 0, 0.62);
-    --s-palette-search-bg: rgba(0, 0, 0, 0.42);
+    --s-palette-bg: rgba(0, 0, 0, 0.86);
+    --s-palette-search-bg: rgba(0, 0, 0, 0.74);
     --s-palette-border: rgba(255, 255, 255, 0.22);
 
     --s-cursor-outline: #ccc;
@@ -66,7 +66,7 @@ body.light-theme {
     --s-header-bg: rgba(245, 245, 245, 0.7);
     --s-header-border: rgba(0, 0, 0, 0.12);
     --s-overlay-bg: rgba(245, 245, 245, 0.92);
-    --s-backdrop-bg: rgba(250, 250, 250, 0.38);
+    --s-backdrop-bg: rgba(250, 250, 250, 0.62);
 
     --s-modal-bg: #eee;
     --s-modal-border: #ccc;
@@ -118,8 +118,8 @@ body.command-palette-lock::before {
     inset: 0;
     z-index: 90;
     background: var(--s-backdrop-bg);
-    backdrop-filter: blur(10px) saturate(125%);
-    -webkit-backdrop-filter: blur(10px) saturate(125%);
+    backdrop-filter: blur(6px) saturate(125%);
+    -webkit-backdrop-filter: blur(6px) saturate(125%);
     pointer-events: none;
     animation: commandPaletteBackdropIn 0.22s ease-out both;
 }
@@ -717,7 +717,7 @@ body.experimental-motion-freeze *::after {
     background: var(--s-surface);
     color: var(--s-fg);
     border: 1px solid var(--s-border);
-    backdrop-filter: blur(16px) saturate(160%);
+    backdrop-filter: blur(9px) saturate(160%);
     box-shadow: var(--s-shadow);
     transition: all 0.5s cubic-bezier(0.16, 1, 0.3, 1),
                 border-radius 0.6s cubic-bezier(0.77, 0, 0.175, 1),
@@ -917,7 +917,7 @@ body.experimental-zen-mode:not(.experimental-audio-viz) #animationCanvas {
     background-color: var(--s-bg-elevated);
     border: 1px solid var(--s-border);
     box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5), inset 0 0 40px rgba(255,255,255,0.02);
-    backdrop-filter: blur(20px);
+    backdrop-filter: blur(10px);
     animation: popupContentSlideIn 0.5s cubic-bezier(0.16, 1, 0.3, 1);
     border-radius: 16px;
 }
@@ -988,7 +988,7 @@ header {
     border: 1px solid var(--s-header-border);
     padding: 12px 32px;
     background-color: var(--s-header-bg);
-    backdrop-filter: blur(16px) saturate(150%);
+    backdrop-filter: blur(9px) saturate(150%);
     transition: padding 0.4s cubic-bezier(0.4, 0, 0.2, 1),
                 border-color 0.3s ease,
                 box-shadow 0.3s ease,
@@ -1148,8 +1148,8 @@ header.command-palette-open {
     padding: 10px 12px 12px;
     border-color: var(--s-palette-border);
     background-color: var(--s-palette-bg);
-    backdrop-filter: blur(16px) saturate(150%);
-    -webkit-backdrop-filter: blur(16px) saturate(150%);
+    backdrop-filter: blur(9px) saturate(150%);
+    -webkit-backdrop-filter: blur(9px) saturate(150%);
     box-shadow: 0 12px 38px rgba(0, 0, 0, 0.46),
                 inset 0 0 0 1px rgba(255, 255, 255, 0.05),
                 inset 0 0 60px rgba(255, 255, 255, 0.025);
@@ -1167,8 +1167,8 @@ header.command-palette-open {
     padding: 10px 12px;
     border: 1px solid var(--s-palette-border);
     background: var(--s-palette-search-bg);
-    backdrop-filter: blur(16px) saturate(145%);
-    -webkit-backdrop-filter: blur(16px) saturate(145%);
+    backdrop-filter: blur(9px) saturate(145%);
+    -webkit-backdrop-filter: blur(9px) saturate(145%);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
     will-change: clip-path, opacity;
 }
@@ -3527,7 +3527,7 @@ body.light-theme .menu-bar > ul > li > a::after {
 }
 .shortcuts-modal {
     background: rgba(12, 12, 12, 0.6) !important;
-    backdrop-filter: blur(16px) saturate(180%) !important;
+    backdrop-filter: blur(10px) saturate(180%) !important;
     border: 1px solid rgba(255, 255, 255, 0.12) !important;
     box-shadow: 0 25px 60px rgba(0,0,0,0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.05) !important;
     transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1) !important;
@@ -3545,7 +3545,7 @@ body.light-theme .menu-bar > ul > li > a::after {
 
 body.light-theme .shortcuts-modal {
     background: rgba(255, 255, 255, 0.75) !important;
-    backdrop-filter: blur(16px) saturate(180%) !important;
+    backdrop-filter: blur(10px) saturate(180%) !important;
     border: 1px solid rgba(0, 0, 0, 0.08) !important;
     box-shadow: 0 20px 60px rgba(0,0,0,0.15), inset 0 0 0 1px rgba(255,255,255,0.5) !important;
     border-radius: 16px !important;
@@ -4135,40 +4135,6 @@ a:focus:not(:focus-visible),
     }
 }
 
-/* ======== PERFORMANCE — perf-lite ========
-   Set by the runtime perf guard (heuristic + adaptive jank detection).
-   backdrop-filter blur over large surfaces (terminal panel, headers,
-   command palette, info modal) is the dominant source of jank on
-   integrated GPUs. perf-lite swaps every blur for a solid translucent
-   surface — clean and intentional, just not frosted. Purely cosmetic:
-   layout, animations, and behaviour are untouched. */
-
-/* Kill every non-!important backdrop-filter (the majority) in one sweep —
-   !important here beats them regardless of their specificity. */
-body.perf-lite *,
-body.perf-lite *::before,
-body.perf-lite *::after {
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-}
-
-/* Beat the handful of !important blur rules with higher specificity. */
-body.perf-lite.command-palette-lock::before,
-body.perf-lite .modal-overlay,
-body.perf-lite .shortcuts-modal,
-body.light-theme.perf-lite .shortcuts-modal,
-body.perf-lite.cli-overlay-open header {
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-}
-
-/* Keep the de-frosted surfaces legible by making them a touch more opaque. */
-body.perf-lite .shortcuts-modal {
-    background: rgba(10, 10, 10, 0.94) !important;
-}
-body.light-theme.perf-lite .shortcuts-modal {
-    background: rgba(248, 248, 248, 0.96) !important;
-}
-body.perf-lite.command-palette-lock::before {
-    background: rgba(0, 0, 0, 0.66);
-}
+/* perf-lite was retired: the frosted look is now performant for everyone via
+   reduced blur radii + higher surface opacity + the removed mix-blend scanline,
+   so there is no longer a de-frosted fallback mode. */
