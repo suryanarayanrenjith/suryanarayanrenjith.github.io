@@ -253,6 +253,7 @@ export default defineConfig(({ command }) => {
 
             targets: [
                 { src: 'blocker.js',         dest: '.' },
+                { src: 'instant-nav.js',     dest: '.' },
                 { src: 'tf-fix-blocker.js',  dest: '.' },
                 { src: 'CNAME',              dest: '.' },
                 { src: '.nojekyll',          dest: '.' },

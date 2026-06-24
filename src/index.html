@@ -59,6 +59,34 @@
     <link rel="preload" href="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" as="script" crossorigin>
     <link rel="preload" href="https://cdn.jsdelivr.net/npm/animejs@3.2.2/lib/anime.min.js" as="script" crossorigin>
 
+    <!-- Warm the first content section in parallel with document parse so the
+         hero is ready the moment the app boots (perceived-instant first paint).
+         Uses the exact same URL + precedence the app uses, so the in-flight
+         request is reused — not duplicated — by fetchSection() below. -->
+    <script>
+    (function () {
+        try {
+            var W = 'https://pages.surya-ops.workers.dev/';
+            var p = new URLSearchParams(location.search);
+            var s = p.get('section') ||
+                    (location.hash ? location.hash.substring(1) : '') ||
+                    (function () { try { return sessionStorage.getItem('lastSection'); } catch (e) { return null; } })() ||
+                    'home';
+            if (['home', 'about', 'projects', 'resume', 'links'].indexOf(s) === -1) s = 'home';
+            window.__warmSection = s;
+            window.__warmSectionPromise = fetch(W + '?section=' + s).then(function (r) {
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                return r.text();
+            });
+            window.__warmSectionPromise.catch(function () {});
+        } catch (e) {}
+    })();
+    </script>
+
+    <!-- Seamless cross-page navigation: instant prefetch + cross-document view transitions -->
+    <style>@view-transition{navigation:auto}@media (prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(root),::view-transition-new(root){animation:none!important}}</style>
+    <script defer src="/instant-nav.js"></script>
+
     <!-- GSAP (global, used by inline scripts + module) -->
     <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" integrity="sha384-g4NTh/Iv5PPU4xPyhEWqPcwtNXOvdaDI8LLnyYfyNZOjKJeYQyjzQ9X5275eBjpt" crossorigin="anonymous"></script>
 
@@ -2001,6 +2029,24 @@ function isDesktop() {
             }
             if (inflightFetches[section]) {
                 return inflightFetches[section];
+            }
+            // Reuse the request kicked off in <head> for the very first section,
+            // so the boot fetch and the app's fetch are one and the same.
+            if (window.__warmSectionPromise && window.__warmSection === section) {
+                const warm = window.__warmSectionPromise;
+                window.__warmSectionPromise = null;
+                const warmed = warm
+                    .then(html => {
+                        sectionCache[section] = html;
+                        delete inflightFetches[section];
+                        return html;
+                    })
+                    .catch(err => {
+                        delete inflightFetches[section];
+                        throw err;
+                    });
+                inflightFetches[section] = warmed;
+                return warmed;
             }
             const promise = fetch(`${CLOUD_FLARE_WORKER_URL}?section=${section}`)
                 .then(response => {
