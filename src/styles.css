@@ -3527,7 +3527,7 @@ body.light-theme .menu-bar > ul > li > a::after {
 }
 .shortcuts-modal {
     background: rgba(12, 12, 12, 0.6) !important;
-    backdrop-filter: blur(25px) saturate(180%) !important;
+    backdrop-filter: blur(16px) saturate(180%) !important;
     border: 1px solid rgba(255, 255, 255, 0.12) !important;
     box-shadow: 0 25px 60px rgba(0,0,0,0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.05) !important;
     transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1) !important;
@@ -3545,7 +3545,7 @@ body.light-theme .menu-bar > ul > li > a::after {
 
 body.light-theme .shortcuts-modal {
     background: rgba(255, 255, 255, 0.75) !important;
-    backdrop-filter: blur(25px) saturate(180%) !important;
+    backdrop-filter: blur(16px) saturate(180%) !important;
     border: 1px solid rgba(0, 0, 0, 0.08) !important;
     box-shadow: 0 20px 60px rgba(0,0,0,0.15), inset 0 0 0 1px rgba(255,255,255,0.5) !important;
     border-radius: 16px !important;
@@ -4133,4 +4133,42 @@ a:focus:not(:focus-visible),
     .title-generation-cursor {
         display: none !important;
     }
+}
+
+/* ======== PERFORMANCE — perf-lite ========
+   Set by the runtime perf guard (heuristic + adaptive jank detection).
+   backdrop-filter blur over large surfaces (terminal panel, headers,
+   command palette, info modal) is the dominant source of jank on
+   integrated GPUs. perf-lite swaps every blur for a solid translucent
+   surface — clean and intentional, just not frosted. Purely cosmetic:
+   layout, animations, and behaviour are untouched. */
+
+/* Kill every non-!important backdrop-filter (the majority) in one sweep —
+   !important here beats them regardless of their specificity. */
+body.perf-lite *,
+body.perf-lite *::before,
+body.perf-lite *::after {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+/* Beat the handful of !important blur rules with higher specificity. */
+body.perf-lite.command-palette-lock::before,
+body.perf-lite .modal-overlay,
+body.perf-lite .shortcuts-modal,
+body.light-theme.perf-lite .shortcuts-modal,
+body.perf-lite.cli-overlay-open header {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+/* Keep the de-frosted surfaces legible by making them a touch more opaque. */
+body.perf-lite .shortcuts-modal {
+    background: rgba(10, 10, 10, 0.94) !important;
+}
+body.light-theme.perf-lite .shortcuts-modal {
+    background: rgba(248, 248, 248, 0.96) !important;
+}
+body.perf-lite.command-palette-lock::before {
+    background: rgba(0, 0, 0, 0.66);
 }

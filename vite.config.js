@@ -252,10 +252,9 @@ export default defineConfig(({ command }) => {
         viteStaticCopy({
 
             targets: [
-                { src: 'blocker.js',         dest: '.' },
-                { src: 'instant-nav.js',     dest: '.' },
-                { src: 'polish.css',         dest: '.' },
-                { src: 'tf-fix-blocker.js',  dest: '.' },
+                // Shared client-side assets (anti-tamper, instant nav, theme
+                // polish) live in src/lib/ and are served from /lib/.
+                { src: 'lib',                dest: '.' },
                 { src: 'CNAME',              dest: '.' },
                 { src: '.nojekyll',          dest: '.' },
                 { src: 'robots.txt',         dest: '.' },

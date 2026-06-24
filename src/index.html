@@ -55,7 +55,7 @@
 
     <!-- Preload critical resources -->
     <link rel="preload" href="styles.css" as="style">
-    <link rel="preload" href="/blocker.js" as="script">
+    <link rel="preload" href="/lib/blocker.js" as="script">
     <link rel="preload" href="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" as="script" crossorigin>
     <link rel="preload" href="https://cdn.jsdelivr.net/npm/animejs@3.2.2/lib/anime.min.js" as="script" crossorigin>
 
@@ -85,8 +85,8 @@
 
     <!-- Seamless cross-page navigation: instant prefetch + cross-document view transitions -->
     <style>@view-transition{navigation:auto}@media (prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(root),::view-transition-new(root){animation:none!important}}</style>
-    <script defer src="/instant-nav.js"></script>
-    <link rel="stylesheet" href="/polish.css">
+    <script defer src="/lib/instant-nav.js"></script>
+    <link rel="stylesheet" href="/lib/polish.css">
 
     <!-- GSAP (global, used by inline scripts + module) -->
     <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" integrity="sha384-g4NTh/Iv5PPU4xPyhEWqPcwtNXOvdaDI8LLnyYfyNZOjKJeYQyjzQ9X5275eBjpt" crossorigin="anonymous"></script>
@@ -95,7 +95,7 @@
     <script defer src="https://cdn.jsdelivr.net/npm/animejs@3.2.2/lib/anime.min.js" integrity="sha384-oLmuahJgYYR1aWgZwdMQQ2AClE6A2eEwV2x1Z7cbIHehfkkmommQLH3wX1NDEszb" crossorigin="anonymous"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/letterizejs@2.0.1/lib/letterize.min.js" integrity="sha384-LuNlcKd0gTJuIntBgDmhLhxm7lr4OQn9x8z5/RKgOg6i9hgupb76YRdsapC2VVPD" crossorigin="anonymous"></script>
 
-    <script defer src="/blocker.js"></script>
+    <script defer src="/lib/blocker.js"></script>
     <script type="application/ld+json">
         {
           "@context": "https://schema.org",
@@ -3536,6 +3536,78 @@ document.addEventListener('DOMContentLoaded', function() {
   });
 </script>
 
+    <!-- ============ PERFORMANCE GUARD (adaptive, self-healing) ============ -->
+    <script>
+    (function () {
+        var body = document.body;
+        var KEY = 'suryaPerfLite';
+
+        function enableLite(persist) {
+            if (!body.classList.contains('perf-lite')) body.classList.add('perf-lite');
+            if (persist) { try { localStorage.setItem(KEY, '1'); } catch (e) {} }
+        }
+
+        // Sticky: this device already proved it struggles with heavy blur.
+        try { if (localStorage.getItem(KEY) === '1') enableLite(false); } catch (e) {}
+
+        // Heuristic: obviously constrained devices start lite straight away.
+        var mem = navigator.deviceMemory;
+        if ((typeof mem === 'number' && mem <= 2) ||
+            (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+            enableLite(false);
+        }
+
+        // Flag the background canvas loops poll to idle while an overlay covers
+        // the screen (nothing visible to animate behind a blurred/solid panel).
+        window.__bgPausedForOverlay = window.__bgPausedForOverlay || false;
+
+        // Adaptive jank guard — samples frame cadence ONLY while an overlay is
+        // open. On sustained jank it drops to perf-lite (kills backdrop blur)
+        // and remembers, so a device is janky at most once. Capable machines
+        // sample a few seconds of smooth frames and stop with no residual cost.
+        var monitoring = false, raf = 0, lastT = 0, jank = 0, frames = 0;
+
+        function sample(now) {
+            if (!monitoring) return;
+            var dt = now - lastT; lastT = now;
+            frames++;
+            // One catastrophic stall (a hard hang) → degrade immediately.
+            if (dt > 400) { enableLite(true); monitoring = false; return; }
+            if (dt > 48) jank++;
+            if (jank >= 8) { enableLite(true); monitoring = false; return; }
+            if (frames >= 220) { monitoring = false; return; } // ~4s smooth → trust it
+            raf = requestAnimationFrame(sample);
+        }
+        function startGuard() {
+            if (monitoring || body.classList.contains('perf-lite')) return;
+            monitoring = true; jank = 0; frames = 0; lastT = performance.now();
+            raf = requestAnimationFrame(sample);
+        }
+        function stopGuard() { monitoring = false; if (raf) { cancelAnimationFrame(raf); raf = 0; } }
+
+        // One observer drives BOTH the perf guard and the background-animation
+        // pause — without touching any overlay open/close logic.
+        var OVERLAY = ['cli-overlay-open', 'command-palette-lock', 'shortcuts-open'];
+        var wasActive = false;
+        function active() {
+            for (var i = 0; i < OVERLAY.length; i++) {
+                if (body.classList.contains(OVERLAY[i])) return true;
+            }
+            return false;
+        }
+        function onChange() {
+            var a = active();
+            if (a === wasActive) return;
+            wasActive = a;
+            window.__bgPausedForOverlay = a;
+            if (a) startGuard(); else stopGuard();
+        }
+        try {
+            new MutationObserver(onChange).observe(body, { attributes: true, attributeFilter: ['class'] });
+        } catch (e) {}
+    })();
+    </script>
+
     <!-- ============ STARFIELD TOGGLE & CANVAS FALLBACK ============ -->
     <script>
     window.__starfieldState = window.__starfieldState || { enabled: true };
@@ -3629,8 +3701,10 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     const stars = [];
-    const minStars = 250;
-    const maxStars = 500;
+    // Capped for the O(n^2) collision pass: 200 stars ≈ 20k checks/frame vs
+    // 125k at 500 — far lighter on the integrated GPUs that hit this fallback.
+    const minStars = 120;
+    const maxStars = 200;
     const edgeThreshold = 10;
 
     function createStar() {
@@ -3759,7 +3833,9 @@ document.addEventListener('DOMContentLoaded', function() {
             return;
         }
 
-        if (fallbackFrozen && hasFallbackFrame) {
+        // Idle the loop while an overlay covers the screen (or when frozen) —
+        // keep the last painted frame so a blurred backdrop still has content.
+        if ((fallbackFrozen || window.__bgPausedForOverlay) && hasFallbackFrame) {
             requestAnimationFrame(draw);
             return;
         }
@@ -4047,6 +4123,10 @@ function isOldBrowser() {
             rafId = requestAnimationFrame(draw);
             if (!visualizerOn) return;
 
+            // Idle the spectrum while an overlay covers the screen — the bars
+            // sit behind the terminal/palette and would only be re-blurred.
+            if (window.__bgPausedForOverlay) return;
+
             // Stop animating when audio becomes inaudible (mute / pause).
             if (!isMusicAudible()) {
                 ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -4331,8 +4411,8 @@ function isOldBrowser() {
     padding: 8px 22px !important;
     background-color: rgba(10, 10, 10, 0.55) !important;
     border-color: rgba(255, 255, 255, 0.14) !important;
-    backdrop-filter: blur(20px) saturate(140%) !important;
-    -webkit-backdrop-filter: blur(20px) saturate(140%) !important;
+    backdrop-filter: blur(13px) saturate(140%) !important;
+    -webkit-backdrop-filter: blur(13px) saturate(140%) !important;
   }
   body.cli-overlay-open .menu-bar > ul > li {
     transition: opacity 220ms ease, transform 220ms cubic-bezier(0.4, 0, 0.2, 1), max-width 280ms ease;
@@ -4591,8 +4671,8 @@ function isOldBrowser() {
     padding: 0;
     /* Match the main page's pure-black aesthetic + the header's translucent backdrop */
     background: rgba(0, 0, 0, 0.78);
-    backdrop-filter: blur(24px) saturate(140%);
-    -webkit-backdrop-filter: blur(24px) saturate(140%);
+    backdrop-filter: blur(16px) saturate(140%);
+    -webkit-backdrop-filter: blur(16px) saturate(140%);
     color: var(--s-fg, #fff);
     overflow-y: auto;
     max-height: 78vh;
@@ -4972,8 +5052,8 @@ function isOldBrowser() {
     gap: 10px;
     padding: 9px 18px 9px 14px;
     background: rgba(18, 18, 22, 0.78);
-    backdrop-filter: blur(20px) saturate(140%);
-    -webkit-backdrop-filter: blur(20px) saturate(140%);
+    backdrop-filter: blur(13px) saturate(140%);
+    -webkit-backdrop-filter: blur(13px) saturate(140%);
     border: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: 999px;
     color: rgba(255, 255, 255, 0.92);
@@ -7984,6 +8064,16 @@ function isOldBrowser() {
     overlayEl.classList.remove('is-booted');
     overlayEl.classList.remove('is-spawning');
     void overlayEl.offsetWidth;
+
+    // perf-lite: show the terminal instantly with no glitch FX. The animated
+    // filter pass below rasterises the whole panel (incl. its backdrop-filter
+    // children) every frame — exactly what we avoid on constrained devices.
+    if (document.body.classList.contains('perf-lite')) {
+      overlayEl.classList.add('is-booted');
+      if (inputEl) inputEl.focus();
+      return;
+    }
+
     overlayEl.classList.add('is-booted', 'is-spawning');
 
     if (typeof window.anime === 'function') {
@@ -7992,14 +8082,17 @@ function isOldBrowser() {
       var promptEl2 = document.getElementById('cliPromptEl');
 
       if (contentEl) {
+        // Glitch flash via contrast/brightness/saturate only — the previous
+        // blur() keyframes forced a full-panel re-raster and were the single
+        // biggest open-time spike on weaker GPUs.
         window.anime({
           targets: contentEl,
           duration: 720,
           easing: 'easeOutExpo',
           keyframes: [
-            { filter: 'contrast(1.8) brightness(1.4) blur(1px)', duration: 90 },
-            { filter: 'contrast(2.2) brightness(1.6) blur(0.5px) saturate(0)', duration: 80 },
-            { filter: 'contrast(1.4) brightness(1.15) blur(0)', duration: 200 },
+            { filter: 'contrast(1.8) brightness(1.4)', duration: 90 },
+            { filter: 'contrast(2.2) brightness(1.6) saturate(0)', duration: 80 },
+            { filter: 'contrast(1.4) brightness(1.15)', duration: 200 },
             { filter: 'none', duration: 350 }
           ],
           complete: function () { contentEl.style.filter = ''; }
