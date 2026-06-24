@@ -1,0 +1,83 @@
+/* =============================================================================
+ * polish.css — shared finishing layer for surya.is-a.dev
+ *
+ * Loaded FIRST on every page (except the Resume gate + the curl stub) so it
+ * supplies premium, UNIFORM defaults that each page's own CSS still overrides
+ * freely. Built to be mistake-proof:
+ *   • Element rules use :where() → zero specificity, so a page's bespoke rule
+ *     ALWAYS wins. This layer can only fill gaps, never fight.
+ *   • Nothing here touches layout geometry (no width/height/margin/padding/
+ *     font-family/font-size) — only selection, focus, carets, text rendering,
+ *     and motion. Layouts and logic are untouched by design.
+ *   • Colour rules read the shared --s-* tokens with safe literal fallbacks,
+ *     so they look right whether or not a page defines the token.
+ * ========================================================================== */
+
+/* ---- Motion system: shared easing + duration tokens (additive, opt-in) ---- */
+:root {
+    --s-ease:        cubic-bezier(0.4, 0, 0.2, 1);
+    --s-ease-out:    cubic-bezier(0.16, 1, 0.3, 1);
+    --s-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+    --s-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+    --s-dur-fast: 0.15s;
+    --s-dur:      0.28s;
+    --s-dur-slow: 0.6s;
+}
+
+/* ---- Crisper type on dark backgrounds (uniform, no layout impact) -------- */
+:where(html) {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+}
+:where(body) {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+}
+
+/* ---- Buttery, uniform theme switching (pages toggle .light-theme) -------- */
+:where(body) {
+    transition: background-color var(--s-dur-slow) var(--s-ease),
+                color var(--s-dur-slow) var(--s-ease);
+}
+
+/* ---- Unified brand text selection — inverted + crisp --------------------- */
+::selection {
+    background: var(--s-fg, #fff);
+    color: var(--s-bg, #000);
+    text-shadow: none;
+}
+::-moz-selection {
+    background: var(--s-fg, #fff);
+    color: var(--s-bg, #000);
+    text-shadow: none;
+}
+
+/* ---- Consistent caret in every text field ------------------------------- */
+:where(input, textarea, [contenteditable]) {
+    caret-color: var(--s-fg, #fff);
+}
+
+/* ---- Uniform, accessible keyboard focus ring -----------------------------
+   The :focus-visible pseudo lives INSIDE :where() so the whole selector is
+   zero-specificity — any page that styles its own focus (index, Game, Matrix…)
+   wins regardless of load order; pages without one get this accessible ring. */
+:where(a, button, [role="button"], input, select, textarea, [tabindex]):where(:focus-visible) {
+    outline: 2px solid var(--s-fg, #fff);
+    outline-offset: 3px;
+}
+
+/* ---- Smooth hover tinting everywhere (zero-spec → never fights a page) --- */
+:where(a, button, [role="button"]) {
+    transition: color var(--s-dur-fast) var(--s-ease),
+                background-color var(--s-dur-fast) var(--s-ease),
+                border-color var(--s-dur-fast) var(--s-ease);
+}
+
+/* ---- Honour reduced-motion uniformly ------------------------------------ */
+@media (prefers-reduced-motion: reduce) {
+    :where(body),
+    :where(a, button, [role="button"]) {
+        transition: none;
+    }
+}
