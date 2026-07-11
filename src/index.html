@@ -1297,7 +1297,7 @@ function isDesktop() {
                             };
 
                             const openResumeNewTab = () => {
-                                setTimeout(() => window.open('/Resume', '_blank'), 100);
+                                setTimeout(() => window.open('/Resume', '_blank', 'noopener,noreferrer'), 100);
                             };
 
                             // Zenith Approach is a self-contained fullscreen canvas game with its
@@ -1724,6 +1724,12 @@ function isDesktop() {
                 const tag = (level) => `<span class="ipc-tag ipc-tag--${level}">${level.toUpperCase().padEnd(8, ' ')}</span>`;
                 const dim = (s) => `<span class="ipc-dim">${s}</span>`;
                 const accent = (s) => `<span class="ipc-accent">${s}</span>`;
+                // Server/error strings land in innerHTML — escape them first.
+                const escLog = (s) => String(s)
+                  .replace(/&/g, '&amp;')
+                  .replace(/</g, '&lt;')
+                  .replace(/>/g, '&gt;')
+                  .replace(/"/g, '&quot;');
                 const append = (line) => {
                   clientLogs.innerHTML += (clientLogs.innerHTML ? '\n' : '') + line;
                   const scroller = clientLogs.parentElement;
@@ -1785,7 +1791,7 @@ function isDesktop() {
                   try {
                     response = await fetch(endpoint, { credentials: 'omit', mode: 'cors' });
                   } catch (netErr) {
-                    append(`${dim(ts())}  ${tag('error')}   release.fetch: network error — ${netErr.message}`);
+                    append(`${dim(ts())}  ${tag('error')}   release.fetch: network error — ${escLog(netErr.message)}`);
                     return;
                   }
                   const rtt = (performance.now() - t0).toFixed(1);
@@ -1794,7 +1800,7 @@ function isDesktop() {
                   try { body = await response.json(); } catch (_) {}
 
                   if (response.status === 429) {
-                    append(`${dim(ts())}  ${tag('warn')}    rate-limit: ${body?.message || 'too many requests'}`);
+                    append(`${dim(ts())}  ${tag('warn')}    rate-limit: ${escLog(body?.message || 'too many requests')}`);
                     return;
                   }
                   if (!response.ok || !body) {
@@ -1803,7 +1809,7 @@ function isDesktop() {
                   }
 
                   if (body.error === 'unsupported_platform') {
-                    append(`${dim(ts())}  ${tag('warn')}    release.fetch: ${body.message}`);
+                    append(`${dim(ts())}  ${tag('warn')}    release.fetch: ${escLog(body.message)}`);
                     if (body.forceUrl) {
                       clientLogs.innerHTML += `\n${dim(ts())}  ${tag('hint')}     <a href="#" id="forceDownloadLink" class="ipc-link">override → download anyway</a>`;
                       const scroller = clientLogs.parentElement;
@@ -1817,7 +1823,7 @@ function isDesktop() {
                     return;
                   }
                   if (body.error) {
-                    append(`${dim(ts())}  ${tag('error')}   release.fetch: ${body.message || body.error}`);
+                    append(`${dim(ts())}  ${tag('error')}   release.fetch: ${escLog(body.message || body.error)}`);
                     return;
                   }
 
@@ -1825,9 +1831,20 @@ function isDesktop() {
                   const url      = body.url;
                   const platform = body.platform || arch;
 
-                  append(`${dim(ts())}  ${tag('ok')}      release.fetch: ack rtt=${rtt}ms · release=${accent(body.release || 'latest')}`);
+                  // The URL is handed to an <a>.click() — only ever follow http(s).
+                  let urlOk = false;
+                  try {
+                    const parsedUrl = new URL(url, window.location.origin);
+                    urlOk = parsedUrl.protocol === 'https:' || parsedUrl.protocol === 'http:';
+                  } catch (_) {}
+                  if (!urlOk) {
+                    append(`${dim(ts())}  ${tag('error')}   release.resolve: registry returned an invalid download URL`);
+                    return;
+                  }
+
+                  append(`${dim(ts())}  ${tag('ok')}      release.fetch: ack rtt=${rtt}ms · release=${accent(escLog(body.release || 'latest'))}`);
                   await wait(160);
-                  append(`${dim(ts())}  ${tag('info')}  release.resolve: ${accent(fileName)} (${platform})`);
+                  append(`${dim(ts())}  ${tag('info')}  release.resolve: ${accent(escLog(fileName))} (${escLog(platform)})`);
                   await wait(160);
                   append(`${dim(ts())}  ${tag('info')}  download.handoff: dispatching to user-agent download manager`);
                   await wait(220);
@@ -1843,10 +1860,10 @@ function isDesktop() {
 
                   append(`${dim(ts())}  ${tag('redirect')} streaming directly from release CDN — no proxy hop`);
                   await wait(180);
-                  append(`${dim(ts())}  ${tag('ok')}      download.handoff: dispatched · ${accent(fileName)}`);
+                  append(`${dim(ts())}  ${tag('ok')}      download.handoff: dispatched · ${accent(escLog(fileName))}`);
                 } catch (err) {
                   const time = ts();
-                  append(`${dim(time)}  ${tag('error')}   fatal: ${(err && err.message) || 'unknown error'}`);
+                  append(`${dim(time)}  ${tag('error')}   fatal: ${escLog((err && err.message) || 'unknown error')}`);
                 } finally {
                   __clientDownloadInFlight = false;
                 }
@@ -2049,7 +2066,7 @@ function isDesktop() {
                 inflightFetches[section] = warmed;
                 return warmed;
             }
-            const promise = fetch(`${CLOUD_FLARE_WORKER_URL}?section=${section}`)
+            const promise = fetch(`${CLOUD_FLARE_WORKER_URL}?section=${encodeURIComponent(section)}`)
                 .then(response => {
                     if (!response.ok) throw new Error(`HTTP ${response.status}`);
                     return response.text();
@@ -2199,10 +2216,14 @@ function isDesktop() {
             const sectionFromQuery = urlParams.get('section');
             const sectionFromHash  = window.location.hash.substring(1);
             const sectionFromStorage = sessionStorage.getItem('lastSection');
-            const sectionToLoad = sectionFromQuery
+            // Same whitelist as the <head> warm-fetch — anything else falls back
+            // to home instead of being forwarded to the section worker verbatim.
+            const VALID_SECTIONS = ['home', 'about', 'projects', 'resume', 'links'];
+            let sectionToLoad = sectionFromQuery
                                 || sectionFromHash
                                 || sectionFromStorage
                                 || 'home';
+            if (!VALID_SECTIONS.includes(sectionToLoad)) sectionToLoad = 'home';
             currentSectionIndex = sectionOrder.indexOf(sectionToLoad);
             showContent(sectionToLoad);
             updateProgressBar(sectionToLoad);
@@ -6151,7 +6172,9 @@ function isOldBrowser() {
     outputEl.appendChild(pre);
   }
   function printPrompt(cmd) {
-    printHTML('<span class="prompt">' + promptStr() + '</span> ' + esc(cmd));
+    // promptStr() embeds cwd, which the user can shape via mkdir/cd —
+    // escape it so directory names can't inject markup into the log.
+    printHTML('<span class="prompt">' + esc(promptStr()) + '</span> ' + esc(cmd));
   }
   function esc(s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
   function stripTags(h) { var d = document.createElement('div'); d.innerHTML = h; return d.textContent||''; }
@@ -6899,13 +6922,13 @@ function isOldBrowser() {
     var name = args[0];
     await ensureFileLinks();
     var url = fileLinks[name];
-    if (url) { window.open(url, '_blank'); return 'Opening ' + name + '...'; }
+    if (url) { window.open(url, '_blank', 'noopener,noreferrer'); return 'Opening ' + name + '...'; }
     var p = _resolve(name);
     if (_exists(p) && _isFile(p)) {
       var section = extractSectionFromScript(vfs[p].data);
       if (section) {
         var sectionUrl = fileLinks[section] || routeMap[section];
-        if (sectionUrl) { window.open(sectionUrl, '_blank'); return 'Opening ' + section + '...'; }
+        if (sectionUrl) { window.open(sectionUrl, '_blank', 'noopener,noreferrer'); return 'Opening ' + section + '...'; }
       }
     }
     return fail('open: ' + name + ': No such file or link\nAvailable: ' + getOpenOptionsSummary());

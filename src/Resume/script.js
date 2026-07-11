@@ -284,7 +284,8 @@ function solveCaptcha() {
         })
         .then(data => {
           loader.stop();
-          captchaImage.src = "data:image/svg+xml;base64," + btoa(data.image);
+          // btoa() throws on characters outside Latin-1 — encode to UTF-8 bytes first.
+          captchaImage.src = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(data.image)));
           captchaToken = data.token;
         })
         .catch(err => {
@@ -354,11 +355,13 @@ function solveCaptcha() {
       reject(new Error("User closed captcha"));
     };
 
-    captchaInput.addEventListener('keydown', function(e) {
+    // Property assignment (not addEventListener) so repeated captcha prompts
+    // don't stack handlers and fire multiple verify requests per Enter press.
+    captchaInput.onkeydown = function(e) {
       if (e.key === "Enter") {
         verifyBtn.click();
       }
-    });
+    };
   });
 }
 
