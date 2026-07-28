@@ -4,7 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
   <meta http-equiv="X-Content-Type-Options" content="nosniff">
-  <meta name="referrer" content="no-referrer">
+  <!-- Not `no-referrer`: that stripped the Referer header from every request
+       this page makes, so model.surya-ops.workers.dev rejected the TF.js model
+       fetch with 403 and every Gmail signup was misclassified as disposable.
+       This policy still never leaks the path cross-origin — only the bare
+       origin, which the worker already receives via the CORS Origin header. -->
+  <meta name="referrer" content="strict-origin-when-cross-origin">
 
   <!-- Analytics -->
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-0QSEZ9VSPZ"></script>
@@ -22,8 +27,8 @@
   <script defer src="/lib/instant-nav.js"></script>
 
   <!-- Preconnect -->
-  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="preconnect" href="https://surya-api.vercel.app" crossorigin>
+  <link rel="preconnect" href="https://model.surya-ops.workers.dev" crossorigin>
   <link rel="preconnect" href="https://surya-verify.vercel.app" crossorigin>
   <link rel="preconnect" href="https://img.surya-ops.workers.dev" crossorigin>
 
@@ -51,9 +56,9 @@
   <script src="/vendor/firebase-auth-compat.min.js"></script>
   <script src="/vendor/firebase-firestore-compat.min.js"></script>
   <script src="/vendor/crypto-js.min.js"></script>
-  <!-- TF.js stays on the CDN: the self-hosted npm build failed at runtime. -->
-  <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"
-    onerror="/* TF.js load failed — disposable email ML check will fall back to API */"></script>
+  <!-- Deferred: script.js waits for window.tf before the disposable-email
+       check runs, so this never blocks first paint. -->
+  <script defer src="/vendor/tfjs.min.js"></script>
   <!-- Guard against Brave SES lockdown conflicting with TF.js -->
   <script>
   (function(){

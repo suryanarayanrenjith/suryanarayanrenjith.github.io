@@ -53,11 +53,39 @@ const scalerMean = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 const scalerStd  = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
 
 let model = null;
+let modelPromise = null;
+
+/**
+ * TF.js is loaded with `defer`, so window.tf may not exist yet if a signup
+ * reaches the disposable check within the first moments of the page. Wait for
+ * it instead of treating "not loaded yet" as a hard failure.
+ */
+function whenTensorFlowReady(timeoutMs = 20000) {
+  const ready = () => window.tf && typeof window.tf.loadLayersModel === 'function';
+  if (ready()) return Promise.resolve(window.tf);
+  return new Promise((resolve, reject) => {
+    const deadline = Date.now() + timeoutMs;
+    (function poll() {
+      if (ready()) return resolve(window.tf);
+      if (Date.now() > deadline) return reject(new Error('TensorFlow.js unavailable'));
+      setTimeout(poll, 50);
+    })();
+  });
+}
+
 async function loadModel() {
-  if (!model) {
-    const modelPath = 'https://model.surya-ops.workers.dev/model.json';
-    model = await tf.loadLayersModel(modelPath);
+  if (model) return model;
+  if (!modelPromise) {
+    // Cache the in-flight load so concurrent checks share one fetch, and drop
+    // it again on failure so a later attempt can retry.
+    modelPromise = (async () => {
+      const tfjs = await whenTensorFlowReady();
+      model = await tfjs.loadLayersModel('https://model.surya-ops.workers.dev/model.json');
+      return model;
+    })();
+    modelPromise.catch(() => { modelPromise = null; });
   }
+  return modelPromise;
 }
 
 function computeEntropy(s) {
@@ -165,7 +193,10 @@ async function checkDisposable(email) {
         return true;
       }
     } catch (error) {
-      return true;
+      // debounce.io already cleared this address above; the model is only a
+      // refinement on top of that verdict. If it cannot run — TF.js blocked,
+      // model host down, network blip — keep the verdict we have instead of
+      // rejecting a legitimate signup.
     }
   }
   return false;

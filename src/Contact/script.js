@@ -430,14 +430,39 @@ function assessContactField(fieldName, value) {
     }
 }
 
+/**
+ * TF.js is loaded with `defer`, so window.tf may not exist yet if the form is
+ * submitted within the first moments of the page. Wait for it instead of
+ * treating "not loaded yet" as a hard failure.
+ */
+function whenTensorFlowReady(timeoutMs = 20000) {
+    const ready = () => window.tf && typeof window.tf.loadLayersModel === "function";
+    if (ready()) return Promise.resolve(window.tf);
+    return new Promise((resolve, reject) => {
+        const deadline = Date.now() + timeoutMs;
+        (function poll() {
+            if (ready()) return resolve(window.tf);
+            if (Date.now() > deadline) return reject(new Error("TensorFlow unavailable"));
+            setTimeout(poll, 50);
+        })();
+    });
+}
+
+let disposableModelPromise = null;
+
 async function loadDisposableModel() {
-    if (!disposableModel) {
-        if (!window.tf || typeof window.tf.loadLayersModel !== "function") {
-            throw new Error("TensorFlow unavailable");
-        }
-        const modelPath = "https://model.surya-ops.workers.dev/model.json";
-        disposableModel = await window.tf.loadLayersModel(modelPath);
+    if (disposableModel) return disposableModel;
+    if (!disposableModelPromise) {
+        // Cache the in-flight load so concurrent checks share one fetch, and
+        // drop it again on failure so a later attempt can retry.
+        disposableModelPromise = (async () => {
+            const tf = await whenTensorFlowReady();
+            disposableModel = await tf.loadLayersModel("https://model.surya-ops.workers.dev/model.json");
+            return disposableModel;
+        })();
+        disposableModelPromise.catch(() => { disposableModelPromise = null; });
     }
+    return disposableModelPromise;
 }
 
 function computeEntropy(value) {
@@ -515,6 +540,7 @@ async function verifyEmailDisposable(email) {
     }
 
     let result = { disposable: false, reason: "clear" };
+    let modelUnavailable = false;
 
     if (normalized.endsWith("@googlemail.com")) {
         result = { disposable: true, reason: "googlemail" };
@@ -547,12 +573,18 @@ async function verifyEmailDisposable(email) {
                     result = { disposable: true, reason: "model" };
                 }
             } catch (error) {
-                result = { disposable: true, reason: "verification_unavailable" };
+                // debounce.io already cleared this address above; the model is
+                // only a refinement on top of that verdict. If it cannot run —
+                // TF.js blocked, model host down, network blip — keep the
+                // verdict we have instead of rejecting a legitimate sender.
+                modelUnavailable = true;
             }
         }
     }
 
-    if (result.reason !== "verification_unavailable") {
+    // Don't memoise a verdict reached without the model — a later submit
+    // should get another chance to consult it.
+    if (result.reason !== "verification_unavailable" && !modelUnavailable) {
         disposableCheckCache.set(normalized, result);
     }
     return result;
