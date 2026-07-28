@@ -296,9 +296,9 @@ async function main() {
     await note('three (Contact)', 'three-r128',
         await copyVerbatim(pkgFile('three-r128', 'build', 'three.min.js'), 'three-r128.min.js'));
 
-    // The exact browser bundle jsdelivr was serving as /npm/@tensorflow/tfjs.
-    await note('@tensorflow/tfjs', '@tensorflow/tfjs',
-        await copyVerbatim(pkgFile('@tensorflow', 'tfjs', 'dist', 'tf.min.js'), 'tfjs.min.js'));
+    // NOTE: TensorFlow.js is deliberately NOT vendored. Self-hosting the npm
+    // dist/tf.min.js broke the disposable-email check on Contact and Resume at
+    // runtime, so both pages continue to load it from jsdelivr.
 
     // firebase publishes its compat UMD builds at the package root already
     // minified — the same artefacts cdnjs mirrors.

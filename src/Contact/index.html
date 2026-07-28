@@ -26,9 +26,8 @@
          (outputEncoding / sRGBEncoding), so the version stays pinned. Kept
          render-blocking because script.js below is a classic script. -->
     <script src="/vendor/three-r128.min.js"></script>
-    <!-- TensorFlow.js is only touched inside the async disposable-email check
-         that runs on submit, so it no longer blocks first paint. -->
-    <script defer src="/vendor/tfjs.min.js"></script>
+    <!-- TF.js stays on the CDN: the self-hosted npm build failed at runtime. -->
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
     <script defer src="/lib/tf-fix-blocker.js"></script>
 </head>
 <body>

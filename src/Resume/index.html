@@ -22,6 +22,7 @@
   <script defer src="/lib/instant-nav.js"></script>
 
   <!-- Preconnect -->
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="preconnect" href="https://surya-api.vercel.app" crossorigin>
   <link rel="preconnect" href="https://surya-verify.vercel.app" crossorigin>
   <link rel="preconnect" href="https://img.surya-ops.workers.dev" crossorigin>
@@ -45,15 +46,14 @@
   })();
   </script>
 
-  <!-- Dependencies (all self-hosted from npm — see scripts/vendor.mjs) -->
+  <!-- Dependencies (self-hosted from npm — see scripts/vendor.mjs) -->
   <script src="/vendor/firebase-app-compat.min.js"></script>
   <script src="/vendor/firebase-auth-compat.min.js"></script>
   <script src="/vendor/firebase-firestore-compat.min.js"></script>
   <script src="/vendor/crypto-js.min.js"></script>
-  <!-- TF.js load failure is tolerated — the disposable email ML check falls
-       back to the API. Version is now pinned by package.json rather than
-       floating on whatever the CDN's latest tag resolved to. -->
-  <script defer src="/vendor/tfjs.min.js"></script>
+  <!-- TF.js stays on the CDN: the self-hosted npm build failed at runtime. -->
+  <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"
+    onerror="/* TF.js load failed — disposable email ML check will fall back to API */"></script>
   <!-- Guard against Brave SES lockdown conflicting with TF.js -->
   <script>
   (function(){
