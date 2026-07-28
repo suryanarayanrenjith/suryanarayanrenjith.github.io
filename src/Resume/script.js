@@ -608,11 +608,10 @@ async function fetchEncryptionKeys() {
   }
 }
 
+// The decryption code is never persisted. Purge anything an earlier build
+// stored so returning visitors don't keep a plaintext copy on disk.
 document.addEventListener("DOMContentLoaded", function() {
-  const savedKey = localStorage.getItem("Key");
-  if (savedKey) {
-    document.getElementById("decrypt-password").value = savedKey;
-  }
+  localStorage.removeItem("Key");
 });
 
 const decryptBtn = document.getElementById('decrypt-btn');
@@ -639,7 +638,6 @@ decryptBtn.addEventListener('click', async () => {
 
     overlay.update('Decrypting resume...');
     const decryptedBuffer = await decryptResume(encryptedData, decryptPassword, salt, iv);
-    localStorage.setItem("Key", decryptPassword);
 
     overlay.update('Rendering document...');
     const blob = new Blob([decryptedBuffer], { type: "application/pdf" });
