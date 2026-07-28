@@ -39,14 +39,11 @@
     <meta name="twitter:description" content="Fusing Imagination with Innovation.">
     <meta name="twitter:image" content="https://surya.is-a.dev/assets/bg.webp">
 
-    <!-- Resource hints for faster external resource loading -->
-    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
-    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <!-- Resource hints. Every third-party library is served from this origin
+         now (see /vendor/), so only the live API/analytics hosts are left. -->
     <link rel="preconnect" href="https://www.googletagmanager.com" crossorigin>
     <link rel="preconnect" href="https://pages.surya-ops.workers.dev" crossorigin>
     <link rel="preconnect" href="https://surya-verify.vercel.app" crossorigin>
-    <link rel="dns-prefetch" href="https://cdnjs.cloudflare.com">
-    <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
     <link rel="dns-prefetch" href="https://www.googletagmanager.com">
     <link rel="dns-prefetch" href="https://pages.surya-ops.workers.dev">
     <link rel="dns-prefetch" href="https://surya-verify.vercel.app">
@@ -56,8 +53,6 @@
     <!-- Preload critical resources -->
     <link rel="preload" href="styles.css" as="style">
     <link rel="preload" href="/lib/blocker.js" as="script">
-    <link rel="preload" href="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" as="script" crossorigin>
-    <link rel="preload" href="https://cdn.jsdelivr.net/npm/animejs@3.2.2/lib/anime.min.js" as="script" crossorigin>
 
     <!-- Warm the first content section in parallel with document parse so the
          hero is ready the moment the app boots (perceived-instant first paint).
@@ -88,12 +83,10 @@
     <script defer src="/lib/instant-nav.js"></script>
     <link rel="stylesheet" href="/lib/polish.css">
 
-    <!-- GSAP (global, used by inline scripts + module) -->
-    <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" integrity="sha384-g4NTh/Iv5PPU4xPyhEWqPcwtNXOvdaDI8LLnyYfyNZOjKJeYQyjzQ9X5275eBjpt" crossorigin="anonymous"></script>
-
-    <!-- Anime.js + Letterize.js for preloader -->
-    <script defer src="https://cdn.jsdelivr.net/npm/animejs@3.2.2/lib/anime.min.js" integrity="sha384-oLmuahJgYYR1aWgZwdMQQ2AClE6A2eEwV2x1Z7cbIHehfkkmommQLH3wX1NDEszb" crossorigin="anonymous"></script>
-    <script defer src="https://cdn.jsdelivr.net/npm/letterizejs@2.0.1/lib/letterize.min.js" integrity="sha384-LuNlcKd0gTJuIntBgDmhLhxm7lr4OQn9x8z5/RKgOg6i9hgupb76YRdsapC2VVPD" crossorigin="anonymous"></script>
+    <!-- GSAP + Anime.js + Letterize.js, bundled from npm into one chunk and
+         installed as globals for the inline scripts below and for script.js.
+         Runs before script.js, exactly as the three defer-ed CDN tags did. -->
+    <script type="module" src="./vendor-globals.js"></script>
 
     <script defer src="/lib/blocker.js"></script>
     <script type="application/ld+json">
@@ -116,8 +109,8 @@
     gtag('config', 'G-0QSEZ9VSPZ');
     </script> 
     <title>Suryanarayan Renjith</title>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css" integrity="sha384-h/hnnw1Bi4nbpD6kE7nYfCXzovi622sY5WBxww8ARKwpdLj5kUWjRuyiXaD1U2JT" crossorigin="anonymous" media="print" onload="this.media='all'">
-    <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css" integrity="sha384-h/hnnw1Bi4nbpD6kE7nYfCXzovi622sY5WBxww8ARKwpdLj5kUWjRuyiXaD1U2JT" crossorigin="anonymous"></noscript>
+    <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css" media="print" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css"></noscript>
     <script>
   (async function verifyAndProceed() {
     function getFingerprint() {

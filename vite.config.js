@@ -19,6 +19,15 @@ const r = (...p) => resolve(SRC_DIR, ...p);
 const PUBLIC_SCRIPT_RE =
     /<script\b[^>]*\bsrc=["']\/[\w./-]+\.js["'][^>]*><\/script>/gi;
 
+// Third-party assets materialised from npm into src/vendor/ by
+// scripts/vendor.mjs. They are copied to dist/vendor/ verbatim and shared by
+// both the Vite-built pages and the verbatim-copied ones (Contact, Resume),
+// so their URLs have to stay literal — letting Vite re-emit them under a
+// hashed name would fork the bytes in two and break the copied pages, which
+// Vite never rewrites.
+const VENDOR_LINK_RE =
+    /<link\b[^>]*\bhref=["']\/vendor\/[\w./-]+["'][^>]*>/gi;
+
 const protectedScripts = new Map();
 const placeholderFor = (id) => `<!--@@@@@@SR_KEEP:${id}@@@@@@-->`;
 const PLACEHOLDER_RESTORE_RE = /<!--@@@@@@SR_KEEP:([^@]+?)@@@@@@-->/g;
@@ -33,11 +42,14 @@ const protectPublicScriptsPlugin = () => ({
             const fileKey = String(ctx?.filename || ctx?.path || '_')
                 .replace(/[\\/]/g, '_');
             let i = 0;
-            return html.replace(PUBLIC_SCRIPT_RE, (match) => {
+            const protect = (match) => {
                 const id = `${fileKey}#${i++}`;
                 protectedScripts.set(id, match);
                 return placeholderFor(id);
-            });
+            };
+            return html
+                .replace(PUBLIC_SCRIPT_RE, protect)
+                .replace(VENDOR_LINK_RE, protect);
         }
     }
 });
@@ -255,6 +267,11 @@ export default defineConfig(({ command }) => {
                 // Shared client-side assets (anti-tamper, instant nav, theme
                 // polish) live in src/lib/ and are served from /lib/.
                 { src: 'lib',                dest: '.' },
+
+                // npm-sourced third-party libraries, fonts and icon webfonts,
+                // regenerated from node_modules by scripts/vendor.mjs on every
+                // build. Served from /vendor/ — see VENDOR_LINK_RE above.
+                { src: 'vendor',             dest: '.' },
                 { src: 'CNAME',              dest: '.' },
                 { src: '.nojekyll',          dest: '.' },
                 { src: 'robots.txt',         dest: '.' },

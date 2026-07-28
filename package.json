@@ -5,8 +5,9 @@
   "type": "module",
   "description": "Surya Website — built with Vite for production minification and GitHub Pages deployment.",
   "scripts": {
-    "prebuild": "node scripts/validate.mjs",
+    "prebuild": "node scripts/vendor.mjs && node scripts/validate.mjs",
     "build": "vite build",
+    "vendor": "node scripts/vendor.mjs",
     "validate": "node scripts/validate.mjs",
     "clean": "node scripts/clean.mjs",
     "dev": "node scripts/refuse.mjs dev",
@@ -29,5 +30,26 @@
   },
   "engines": {
     "node": ">=20"
+  },
+  "_dependencyNotes": {
+    "policy": "Exact pins, no ranges. Every entry below replaces a specific CDN URL the site used to load, and the build reproduces those artifacts byte-for-byte. A silent minor bump would break that guarantee, so upgrades are deliberate.",
+    "animejs": "MUST stay on 3.x. v4 dropped the global `anime` object and the anime({targets}) / .timeline / .stagger / .random API that index.html and script.js are written against.",
+    "three-r128": "Alias of three@0.128.0 for Contact/script.js, which uses renderer.outputEncoding and THREE.sRGBEncoding — deprecated in r152 and removed in r162.",
+    "three": "0.168.0 for index.html/script.js — the exact release previously imported from cdnjs."
+  },
+  "dependencies": {
+    "@fontsource/jetbrains-mono": "5.3.0",
+    "@fontsource/orbitron": "5.3.0",
+    "@fontsource/share-tech-mono": "5.3.0",
+    "@fontsource/space-mono": "5.3.0",
+    "@fortawesome/fontawesome-free": "6.6.0",
+    "@tensorflow/tfjs": "4.22.0",
+    "animejs": "3.2.2",
+    "crypto-js": "4.2.0",
+    "firebase": "11.1.0",
+    "gsap": "3.12.5",
+    "letterizejs": "2.0.1",
+    "three": "0.168.0",
+    "three-r128": "npm:three@0.128.0"
   }
 }

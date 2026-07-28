@@ -20,10 +20,15 @@
     <link rel="apple-touch-icon" sizes="180x180" href="../assets/favicon/apple-touch-icon.png">
     <link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon/favicon-32x32.png">
     <link rel="icon" type="image/png" sizes="16x16" href="../assets/favicon/favicon-16x16.png">
-    <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <link href="/vendor/fonts/space-mono.css" rel="stylesheet">
     <link rel="stylesheet" href="./styles.css">
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+    <!-- three r128 from npm — script.js targets the r128 renderer API
+         (outputEncoding / sRGBEncoding), so the version stays pinned. Kept
+         render-blocking because script.js below is a classic script. -->
+    <script src="/vendor/three-r128.min.js"></script>
+    <!-- TensorFlow.js is only touched inside the async disposable-email check
+         that runs on submit, so it no longer blocks first paint. -->
+    <script defer src="/vendor/tfjs.min.js"></script>
     <script defer src="/lib/tf-fix-blocker.js"></script>
 </head>
 <body>

@@ -23,6 +23,8 @@ This website showcases my projects, social media links, and my skills. Feel free
 
 This project is configured strictly for **production builds only** - there is no dev server, no preview, and no test mode (blocked natively). A custom Vite configuration aggressively bundles, minifies (using proprietary plugins for HTML, CSS verbatim mapping, and internal branding), and content-hashes the website source from `src/` into a highly-optimized `dist/` directory that GitHub Actions deploys to GitHub Pages.
 
+Every third-party library is installed from npm and served from this origin - nothing is fetched from a public CDN at runtime. Libraries consumed by the Vite-built pages (three.js, GSAP, Anime.js, Letterize.js) are bundled and tree-shaken into the page chunk; libraries consumed by the verbatim-copied pages, plus Font Awesome and the web fonts, are materialised into `src/vendor/` by `scripts/vendor.mjs` and served from `/vendor/`. That directory is generated output - it is gitignored and rebuilt from `node_modules/` on every build, so package versions are pinned in `package.json` alone.
+
 ### Prerequisites
 
 - **Node.js** `20+`
@@ -32,7 +34,8 @@ This project is configured strictly for **production builds only** - there is no
 
 | Command | Description |
 |:---|:---|
-| `npm install` | **One-time** - installs Vite and the build dependencies |
+| `npm install` | **One-time** - installs Vite, the build dependencies and the vendored libraries |
+| `npm run vendor` | Regenerates `src/vendor/` from `node_modules/` (runs automatically before a build) |
 | `npm run validate` | Validates the HTML structure |
 | `npm run build` | Builds the site into `./dist` |
 | `npm run clean` | Removes the `dist/` directory |
@@ -42,6 +45,7 @@ This project is configured strictly for **production builds only** - there is no
 ```text
 .
 ├── src/                  ← website source (HTML, JS, CSS, assets)
+│   └── vendor/           ← generated: npm libraries, icons and fonts
 ├── scripts/              ← build tooling
 ├── static/               ← static files
 ├── dist/                 ← build output
