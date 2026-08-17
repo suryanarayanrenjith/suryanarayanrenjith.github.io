@@ -152,6 +152,10 @@
          media="print" + onload swap, because that trick needs JavaScript and
          icons have to survive with scripting disabled. -->
     <link rel="stylesheet" href="/vendor/icons.css">
+    <!-- Promotes those masked icons to real inline <svg> once scripting is
+         available. Purely additive: without it the CSS above still renders
+         every icon. See src/lib/icon-svg.js. -->
+    <script defer src="/lib/icon-svg.js"></script>
     <script>
   /* Visitor checks.
    *
@@ -5189,6 +5193,26 @@ function preferCanvasFallback() {
     backdrop-filter: blur(8px) saturate(140%) !important;
     -webkit-backdrop-filter: blur(8px) saturate(140%) !important;
   }
+
+  /* …but not while the command palette is open.
+   *
+   * `header.command-palette-open` (styles.css) deliberately strips the header
+   * down to nothing — transparent background, no border, no blur, no padding —
+   * so the palette appears to float on its own. The rule above re-paints the
+   * header with `!important` for the terminal's slim-nav look, and `!important`
+   * beat it, so opening the palette on top of the terminal drew the header's
+   * dark panel and border *behind* the palette: the stray bar.
+   *
+   * Same origin, both `!important`, so specificity decides. Two classes here
+   * against one there wins, and only while both states are active. */
+  body.cli-overlay-open header.command-palette-open {
+    padding: 0 !important;
+    background-color: transparent !important;
+    border-color: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: none !important;
+  }
   body.cli-overlay-open .menu-bar > ul > li {
     transition: opacity 220ms ease, transform 220ms cubic-bezier(0.4, 0, 0.2, 1), max-width 280ms ease;
   }
@@ -5991,6 +6015,28 @@ function preferCanvasFallback() {
     border-left: 2px solid rgba(255, 255, 255, 0.1);
     padding-left: 12px;
     background: rgba(255, 255, 255, 0.02);
+  }
+
+  /* Injected section HTML is markup, not terminal output.
+   *
+   * #cliOutput sets `white-space: pre-wrap` — correct for command output,
+   * where column alignment is the whole point. But `.html-content` lives
+   * inside it, so the section HTML fetched from the worker inherited it too,
+   * and every newline and indent in that source was rendered as real
+   * whitespace instead of collapsing.
+   *
+   * That is what pushed the project titles off-centre: a card's
+   * `<h3 class="p4-title">` contains a newline plus twelve spaces before its
+   * <a>, which under pre-wrap became a ~92px inline box on its own line, so
+   * `text-align: center` centred the *indentation plus the link* and the link
+   * itself ended up flush right. Same cause behind the cards rendering two to
+   * three times taller than their content.
+   *
+   * Collapse whitespace back to normal HTML rules for injected markup; real
+   * <pre>/<code> inside it keeps its own formatting. */
+  .cli-terminal-overlay .html-content,
+  .cli-terminal-overlay .html-content *:not(pre):not(code) {
+    white-space: normal;
   }
   .cli-terminal-overlay .html-content h1,
   .cli-terminal-overlay .html-content h2,

@@ -1856,7 +1856,8 @@ body.is-mobile .palette-button-container {
     padding-top: 12px;
     border-top: 1px dashed rgba(255, 255, 255, 0.10);
 }
-.made-with .heart i.fa-heart {
+/* Element-agnostic: /lib/icon-svg.js swaps the <i> for an <svg>. */
+.made-with .heart .fa-heart {
     color: #e74c3c;
     display: inline-block;
     transform-origin: center;
@@ -1874,7 +1875,7 @@ body.is-mobile .palette-button-container {
                 drop-shadow(0 0 4px rgba(231, 76, 60, 0.8))
                 drop-shadow(0 0 9px rgba(231, 76, 60, 0.6)); }
 }
-.made-with .heart i.fa-heart:hover {
+.made-with .heart .fa-heart:hover {
     animation-duration: 2s;
 }
 
@@ -2567,7 +2568,8 @@ body.light-theme .game-info-sub code        { background: rgba(0, 0, 0, 0.04); b
     border-color: #fff;
 }
 
-.action-button i {
+.action-button i,
+.action-button svg {
     margin-right: 0;
 }
 
@@ -3305,6 +3307,7 @@ body.light-theme #content .fa-lightbulb {
 body.light-theme #content .fa-globe,
 body.light-theme #content .p4-icon,
 body.light-theme #content .p4-icon i,
+body.light-theme #content .p4-icon svg,
 body.light-theme #content .p4-icon-marker {
     color: #111 !important;
 }

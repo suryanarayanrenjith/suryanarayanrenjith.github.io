@@ -274,6 +274,7 @@ function buildCss(icons) {
         'vertical-align:-.125em;' +
         'font-style:normal;font-weight:400;line-height:1;' +
         'text-rendering:auto;' +
+        'color:inherit;' +
         'background-color:currentColor;' +
         '-webkit-mask-image:var(--sri);mask-image:var(--sri);' +
         '-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;' +
@@ -282,9 +283,22 @@ function buildCss(icons) {
         '}'
     );
 
-    // A stray text node inside an <i> would previously be hidden behind the
-    // glyph; with a masked box it would paint on top. Clip it instead.
-    out.push(`${BASE_SELECTOR}{overflow:hidden;color:inherit}`);
+    // ---- Hydrated icons ----------------------------------------------------
+    // /lib/icon-svg.js promotes these to real inline <svg> when scripting is
+    // available, because a masked box can lose its raster inside a
+    // 3D-transformed compositing layer on some GPUs. The promoted element
+    // keeps its classes so all the sizing above still applies — but the mask
+    // painting has to stand down, or a solid currentColor rectangle would be
+    // drawn behind the SVG.
+    //
+    // Element+class selectors, so they outrank the class-only rules above
+    // without needing !important.
+    out.push(
+        BASE_SELECTOR.split(',').map((s) => `svg${s}`).join(',') +
+        '{background-color:transparent;' +
+        '-webkit-mask-image:none;mask-image:none;' +
+        'overflow:visible}'
+    );
 
     // ---- Per-icon rules ----------------------------------------------------
     for (const { name, styles } of icons) {

@@ -26,6 +26,7 @@
   <!-- Icons as inline SVG masks rather than a webfont — see scripts/icons.mjs.
        Nothing to download, nothing to block, nothing to fall back to. -->
   <link href="/vendor/icons.css" rel="stylesheet" />
+  <script defer src="/lib/icon-svg.js"></script>
   <link href="/vendor/fonts/jetbrains-mono-404.css" rel="stylesheet" />
   <style>
     :root {
@@ -432,7 +433,7 @@
     .btn:hover { color: var(--s-bg); border-color: var(--s-fg); transform: translateY(-2px); }
     .btn:hover::before { transform: translateX(0); }
     .btn:active { transform: translateY(0); }
-    .btn i { font-size: 0.95rem; }
+    .btn i, .btn svg { font-size: 0.95rem; }
     .btn.primary { color: var(--s-bg); border-color: var(--s-fg); }
     .btn.primary::before { transform: translateX(0); }
     .btn.primary:hover { transform: translateY(-2px); box-shadow: 0 12px 36px rgba(255,255,255,0.18); }

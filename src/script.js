@@ -425,7 +425,11 @@ document.addEventListener("DOMContentLoaded", () => {
         const buttons = Array.from(content.querySelectorAll('.center-button, button, a[class]:not(.link-card)')).filter(canAnimateText);
         const listItems = Array.from(content.querySelectorAll('li:not(.link-card)')).filter(canAnimateText);
         const linkCards = Array.from(content.querySelectorAll('.link-card'));
-        const visuals = Array.from(content.querySelectorAll('img, svg'));
+        // `[data-sr-icon]` marks an icon that /lib/icon-svg.js promoted from
+        // an <i> to an <svg>. Those are glyphs, not illustrations — animating
+        // them with the scale-and-fade the photos get would be wrong, and
+        // before hydration they were <i> elements this selector never saw.
+        const visuals = Array.from(content.querySelectorAll('img, svg:not([data-sr-icon])'));
         const dividers = Array.from(content.querySelectorAll('hr, .divider'));
 
         const allEls = [headings, paragraphs, buttons, listItems, linkCards, visuals, dividers];
@@ -1066,6 +1070,39 @@ document.addEventListener("DOMContentLoaded", () => {
         shell.geometry.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
     }
 
+    /**
+     * Shared point sprite for every star shell.
+     *
+     * A THREE.PointsMaterial with no `map` rasterises each point as a flat,
+     * hard-edged square. At the sizes the small shells use that reads as a
+     * speck and passes unnoticed, but the `hero` shell draws at size 13 —
+     * those came out as unmistakable white boxes floating in the starfield.
+     *
+     * One 64px radial-falloff texture, shared by all four materials, makes
+     * every point a round star with a soft halo instead. The material's
+     * `color` still multiplies it, so the light-theme switch to dark points
+     * over NormalBlending keeps working untouched.
+     */
+    const STAR_SPRITE = (function () {
+        const size = 64;
+        const c = document.createElement('canvas');
+        c.width = c.height = size;
+        const g = c.getContext('2d');
+        const r = size / 2;
+        const grad = g.createRadialGradient(r, r, 0, r, r, r);
+        // Solid core out to ~40% of the radius, then a quick falloff — a disc
+        // with a glow, not a blur.
+        grad.addColorStop(0.00, 'rgba(255,255,255,1)');
+        grad.addColorStop(0.40, 'rgba(255,255,255,0.95)');
+        grad.addColorStop(0.62, 'rgba(255,255,255,0.34)');
+        grad.addColorStop(1.00, 'rgba(255,255,255,0)');
+        g.fillStyle = grad;
+        g.fillRect(0, 0, size, size);
+        const tex = new THREE.CanvasTexture(c);
+        tex.needsUpdate = true;
+        return tex;
+    })();
+
     function createStarShell(name) {
         const profile = SHELL_PROFILES[name];
         const counts = computeShellCounts();
@@ -1085,6 +1122,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         shell.material = new THREE.PointsMaterial({
             color: 0xffffff,
+            map: STAR_SPRITE,
             size: profile.baseSize,
             transparent: true,
             opacity: 0.95 * profile.bright,
