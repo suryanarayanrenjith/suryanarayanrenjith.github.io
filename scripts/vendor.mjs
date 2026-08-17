@@ -29,7 +29,8 @@ import { promises as fs } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { build as esbuild, transform as esbuildTransform } from 'esbuild';
-import { brandedBanner, bold, cyan, dim, green, red } from './branding.mjs';
+import { brandedBanner, bold, cyan, dim, green, red, yellow } from './branding.mjs';
+import { generateIconCss } from './icons.mjs';
 
 const require = createRequire(import.meta.url);
 
@@ -66,19 +67,6 @@ async function copyVerbatim(srcAbs, destRel) {
     await fs.writeFile(destAbs, buf);
     await record(destAbs, buf.length);
     return buf.length;
-}
-
-async function copyDir(srcDir, destRel, filter = () => true) {
-    const entries = await fs.readdir(srcDir, { withFileTypes: true });
-    let total = 0;
-    for (const e of entries) {
-        if (e.isDirectory()) {
-            total += await copyDir(path.join(srcDir, e.name), `${destRel}/${e.name}`, filter);
-        } else if (e.isFile() && filter(e.name)) {
-            total += await copyVerbatim(path.join(srcDir, e.name), `${destRel}/${e.name}`);
-        }
-    }
-    return total;
 }
 
 async function writeText(destRel, text) {
@@ -310,16 +298,36 @@ async function main() {
 
     await note('crypto-js', 'crypto-js', await buildCryptoJs());
 
-    await note('font-awesome (css)', '@fortawesome/fontawesome-free',
-        await copyVerbatim(
-            pkgFile('@fortawesome', 'fontawesome-free', 'css', 'all.min.css'),
-            'fontawesome/css/all.min.css'
-        ));
-    await note('font-awesome (fonts)', '@fortawesome/fontawesome-free',
-        await copyDir(
-            pkgFile('@fortawesome', 'fontawesome-free', 'webfonts'),
-            'fontawesome/webfonts'
-        ));
+    // Font Awesome, minus the webfont. See scripts/icons.mjs for the full
+    // reasoning: a glyph-in-a-font icon renders as a hollow placeholder box
+    // the moment the font is blocked or fails, which is the default state of
+    // several common privacy extensions. The geometry is re-emitted as inline
+    // SVG masks in a single stylesheet instead, so icons paint on the first
+    // frame with no font request, no second request, and no JavaScript.
+    {
+        const icons = await generateIconCss({
+            srcDir: path.join(ROOT, 'src'),
+            nodeModules: NODE_MODS
+        });
+        if (icons.missing.length) {
+            process.stdout.write(
+                `  ${yellow('!')} icons.mjs: unknown icon name(s) declared in EXTERNAL_ICONS — ` +
+                `${icons.missing.join(', ')}\n`
+            );
+        }
+        const { code } = await esbuildTransform(icons.css, {
+            loader: 'css',
+            minify: true,
+            legalComments: 'none'
+        });
+        const bytes = await writeText('icons.css', code);
+        versions['icons (font-awesome)'] = await pkgVersion('@fortawesome/fontawesome-free');
+        process.stdout.write(
+            `  ${green('✓')} ${bold('icons (font-awesome)'.padEnd(22))} ` +
+            `${dim(('v' + versions['icons (font-awesome)']).padEnd(12))} ${KB(bytes).padStart(9)} ` +
+            `${dim(`— ${icons.count} icons, 0 font files`)}\n`
+        );
+    }
 
     const fonts = await buildFonts();
     process.stdout.write(

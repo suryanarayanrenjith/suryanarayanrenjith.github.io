@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+    <!-- Storage that cannot throw. Must run before anything that reads it. -->
+    <script src="/lib/safe-storage.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>404 - Page Not Found</title>
   <!-- Seamless cross-page navigation: instant prefetch + cross-document view transitions -->
@@ -21,7 +23,9 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon/favicon-32x32.png" />
   <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon/favicon-16x16.png" />
   <link rel="manifest" href="/assets/favicon/site.webmanifest" />
-  <link href="/vendor/fontawesome/css/all.min.css" rel="stylesheet" />
+  <!-- Icons as inline SVG masks rather than a webfont — see scripts/icons.mjs.
+       Nothing to download, nothing to block, nothing to fall back to. -->
+  <link href="/vendor/icons.css" rel="stylesheet" />
   <link href="/vendor/fonts/jetbrains-mono-404.css" rel="stylesheet" />
   <style>
     :root {

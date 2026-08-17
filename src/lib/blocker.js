@@ -46,6 +46,19 @@
         '  user-select: none !important;',
         '  -webkit-touch-callout: none !important;',
         '}',
+        // Form fields are exempt. A blanket `user-select: none` on `*` also
+        // hits <input> and <textarea>, where it stops the caret from
+        // selecting text the *visitor themselves* just typed: no
+        // double-click-to-select-a-word, no shift-arrow, no drag-select. That
+        // broke the terminal prompt, the contact form and the resume form for
+        // everyone, protected nothing (there is no site content in an empty
+        // field), and is especially punishing for anyone editing by keyboard.
+        'input, textarea, [contenteditable="true"], [contenteditable=""] {',
+        '  -webkit-user-select: text !important;',
+        '  -moz-user-select: text !important;',
+        '  -ms-user-select: text !important;',
+        '  user-select: text !important;',
+        '}',
         'img { pointer-events: none !important; -webkit-user-drag: none !important; }'
     ].join('\n');
 
@@ -184,18 +197,52 @@
     })();
 
     (function() {
-        var wasOpen = false;
+        /* The viewport-size heuristic for a docked inspector, made safe
+         * against the false positives that were destroying working pages.
+         *
+         * The original compared outerWidth/outerHeight against inner* with a
+         * ~100px threshold and called nuke() — which wipes the document and
+         * navigates to about:blank — the first time either exceeded it. Three
+         * completely ordinary situations trip that:
+         *
+         *   • Mobile browsers. On Android Chrome, outerHeight includes the
+         *     URL bar and system chrome while innerHeight does not, so the
+         *     difference sits well over 100px on a normal phone with no
+         *     inspector anywhere near it.
+         *   • Any browser-side panel — Firefox's sidebar, a translation bar,
+         *     an extension's docked panel, a password-manager banner.
+         *   • The moment of a window resize, where the two values are read
+         *     mid-transition and briefly disagree.
+         *
+         * The tightened version only applies the check on pointer-driven
+         * desktop environments, requires the discrepancy to persist across
+         * several samples rather than firing on a single reading, and uses a
+         * threshold in line with real inspector sizes. It still catches a
+         * docked inspector; it no longer catches a phone. */
+        var strikes = 0;
+        var STRIKES_NEEDED = 3;
+
+        function isDesktopPointer() {
+            try {
+                if ('ontouchstart' in window) return false;
+                if (navigator.maxTouchPoints > 0) return false;
+                if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) return false;
+            } catch (e) {}
+            return true;
+        }
 
         function checkDimensions() {
-            var dpr = window.devicePixelRatio || 1;
-            var threshold = Math.max(100, 160 / dpr);
-            var widthDiff  = window.outerWidth  - window.innerWidth  > threshold;
-            var heightDiff = window.outerHeight - window.innerHeight > threshold;
+            if (!isDesktopPointer()) { strikes = 0; return; }
 
-            if (widthDiff || heightDiff) {
-                if (!wasOpen) { wasOpen = true; nuke(); }
+            var threshold = 170;
+            var widthDiff  = window.outerWidth  - window.innerWidth;
+            var heightDiff = window.outerHeight - window.innerHeight;
+
+            if (widthDiff > threshold || heightDiff > threshold) {
+                strikes++;
+                if (strikes >= STRIKES_NEEDED) { strikes = 0; nuke(); }
             } else {
-                wasOpen = false;
+                strikes = 0;
             }
         }
 

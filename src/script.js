@@ -968,8 +968,22 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
-    if (isWebGLAvailable()) {
+    // `__canvasFallbackActive` is set by the inline renderer in index.html
+    // when it has already taken the canvas's 2D context — which it does for
+    // software-rendered WebGL, where a context exists but is slower than the
+    // 2D path. Attaching a WebGL renderer to that same canvas cannot work: a
+    // canvas holds one context type for its lifetime, so getContext('webgl')
+    // would return null and three.js would throw on a page that is otherwise
+    // rendering perfectly well.
+    if (isWebGLAvailable() && !window.__canvasFallbackActive) {
     const canvas = document.getElementById('animationCanvas');
+    // Claims the canvas. The inline watchdog in index.html waits for this
+    // flag and starts the 2D renderer instead if it never appears — which is
+    // what happens when this module chunk fails to load or three.js throws
+    // during setup. Without it, a WebGL-capable browser whose script bundle
+    // never arrived would show no background at all, because the fallback's
+    // own capability check would (correctly) say WebGL was available.
+    window.__webglStarfieldActive = true;
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 4500);
     const renderer = new THREE.WebGLRenderer({ canvas: canvas, alpha: true, antialias: true });

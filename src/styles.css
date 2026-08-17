@@ -131,10 +131,9 @@ body.command-palette-lock::before {
 
 *, *::before, *::after { -webkit-tap-highlight-color: transparent; }
 
-#fa-test {
-    position: absolute;
-    visibility: hidden;
-}
+/* Icons are CSS-masked SVG (see scripts/icons.mjs), so their glow has to be a
+   filter on the painted box — `text-shadow` has no text to shadow. */
+.fa-icon-glow { filter: drop-shadow(0 0 6px currentColor); }
 
 /* ======== CURSOR ======== */
 
@@ -1870,10 +1869,10 @@ body.is-mobile .palette-button-container {
     28%, 70%   { transform: scale(1); }
 }
 @keyframes heartGlow {
-    0%, 100%   { text-shadow: none; }
-    42%, 70%   { text-shadow:
-                0 0 8px rgba(231, 76, 60, 0.8),
-                0 0 16px rgba(231, 76, 60, 0.6); }
+    0%, 100%   { filter: none; }
+    42%, 70%   { filter:
+                drop-shadow(0 0 4px rgba(231, 76, 60, 0.8))
+                drop-shadow(0 0 9px rgba(231, 76, 60, 0.6)); }
 }
 .made-with .heart i.fa-heart:hover {
     animation-duration: 2s;
@@ -4092,34 +4091,6 @@ a:focus:not(:focus-visible),
     outline-offset: 2px;
 }
 
-.fa-fallback-notice {
-    position: fixed;
-    bottom: 60px;
-    left: 50%;
-    transform: translateX(-50%);
-    background: var(--s-bg-elevated);
-    color: var(--s-fg);
-    border: 1px solid var(--s-border);
-    padding: 10px 16px;
-    font-size: 12px;
-    font-family: var(--s-font-mono);
-    z-index: 9999;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    white-space: nowrap;
-}
-
-.fa-fallback-notice button {
-    background: var(--s-surface);
-    color: var(--s-fg);
-    border: 1px solid var(--s-border);
-    padding: 4px 10px;
-    cursor: pointer;
-    font-size: 11px;
-    font-family: var(--s-font-mono);
-}
-
 /* ======== REDUCED MOTION ======== */
 
 @media (prefers-reduced-motion: reduce) {
@@ -4138,3 +4109,338 @@ a:focus:not(:focus-visible),
 /* perf-lite was retired: the frosted look is now performant for everyone via
    reduced blur radii + higher surface opacity + the removed mix-blend scanline,
    so there is no longer a de-frosted fallback mode. */
+
+
+/* ==========================================================================
+   DEGRADED-CAPABILITY LAYER
+   --------------------------------------------------------------------------
+   Everything below keeps the site usable when something the main experience
+   assumes is missing: scripting, an engine new enough to parse the app, the
+   section worker, WebGL, or a compositor fast enough for the effects.
+
+   `html.no-js` is set in the markup and only cleared by the boot probe in
+   <head> when the browser passes a capability check, so it means "the app is
+   not going to run here" — whether that is because scripting is disabled or
+   because the engine is too old. Both get the same treatment.
+   ========================================================================== */
+
+/* ---- Preloader escape hatch ---------------------------------------------
+   The preloader is removed by the animation timeline at ~4.2s. If that
+   timeline never runs — a library failed to load, an inline script threw, a
+   browser choked on the syntax — the overlay used to sit there permanently
+   and the site was a black rectangle. A pure-CSS timer now clears it no
+   matter what happens in JavaScript: the animation is declarative, so it
+   cannot be prevented by a script that is already dead.
+
+   9s is comfortably past the 4.2s the real timeline needs, so a healthy page
+   never reaches it. */
+@keyframes preloaderFailsafe {
+    to { opacity: 0; visibility: hidden; pointer-events: none; }
+}
+#preloader {
+    animation: preloaderFailsafe 400ms linear 9s forwards;
+}
+html.no-js #preloader { display: none !important; }
+
+/* ---- Chrome that only exists once scripted -------------------------------
+   The header starts invisible — `.menu-bar` at opacity 0, and every `<li>`
+   inside it at opacity 0 as well — and is revealed by the GSAP entrance
+   animation adding `.animate-menu-bar` / `.animate-menu-item`. With no script
+   to add those classes, the navigation was drawn as an empty bordered box:
+   present, focusable, completely invisible. Both levels have to be restored,
+   not just the outer one. */
+html.no-js .menu-bar,
+html.no-js .menu-bar > ul > li {
+    opacity: 1;
+    transform: none;
+}
+
+/* Second line of defence for the scripted path: if the header entrance
+   animation never runs, reveal the navigation anyway. Only `opacity` is
+   forced — touching `transform` here would fight GSAP's inline transform on a
+   healthy page. */
+@keyframes menuBarFailsafe { to { opacity: 1; } }
+.menu-bar,
+.menu-bar > ul > li { animation: menuBarFailsafe 300ms linear 6s forwards; }
+
+html.no-js #animationCanvas,
+html.no-js #audioVisualizerCanvas,
+html.no-js .progress-bar,
+html.no-js .top-loading-bar,
+html.no-js .section-indicator,
+html.no-js #keyboard-popups,
+html.no-js #music-popup,
+html.no-js .command-palette,
+html.no-js .palette-button-container,
+html.no-js .music-button-container,
+html.no-js .matrix-overlay,
+html.no-js .cli-terminal-overlay,
+html.no-js .cli-dock-pill,
+html.no-js .cursor-dot,
+html.no-js .cursor-dot-outline,
+html.no-js .vortex-cube-layer {
+    display: none !important;
+}
+
+/* The app's shell is a non-scrolling, vertically centred viewport because it
+   swaps one section at a time. The static mirror is a normal document and has
+   to scroll like one. */
+html.no-js,
+html.no-js body {
+    overflow: auto;
+    height: auto;
+    min-height: 100%;
+    display: block;
+}
+html.no-js body {
+    padding: 110px 0 64px;
+    box-sizing: border-box;
+}
+html.no-js footer {
+    position: static;
+    display: block;
+    text-align: center;
+    margin-top: 48px;
+}
+
+/* ---- Static mirror ------------------------------------------------------- */
+.static-mirror {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    max-width: 760px;
+    margin: 0 auto;
+}
+
+/* Pure-CSS routing. Only the section named by the URL fragment is shown;
+   `#home` is the default because it sits last in source order (so the
+   general-sibling rule below can reach it) and is pulled to the top with
+   `order`. No script participates in this at any point. */
+.static-section {
+    display: none;
+    width: 100%;
+    animation: fadeIn 0.45s ease both;
+}
+.static-section:target { display: block; }
+.static-section--home { order: -1; display: block; }
+.static-section:target ~ .static-section--home { display: none; }
+
+.static-section h1 { margin: 0 0 10px; }
+.static-section p { margin: 0 0 12px; line-height: 1.65; }
+.static-section a { color: var(--s-fg); }
+.static-section a:hover,
+.static-section a:focus-visible { text-decoration: underline; }
+
+.static-avatar {
+    width: 90px;
+    height: 90px;
+    border-radius: 50%;
+    margin-bottom: 12px;
+}
+
+.static-cta a {
+    display: inline-block;
+    margin-top: 12px;
+    padding: 12px 30px;
+    border: 1px solid var(--s-border);
+    background: var(--s-surface);
+    font-size: 1.05em;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    text-decoration: none;
+    transition: background 0.25s ease, border-color 0.25s ease;
+}
+.static-cta a:hover,
+.static-cta a:focus-visible {
+    background: var(--s-surface-hover);
+    border-color: var(--s-fg);
+    text-decoration: none;
+}
+
+.static-project-grid {
+    list-style: none;
+    margin: 18px 0 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 12px;
+    text-align: left;
+}
+.static-card {
+    border: 1px solid var(--s-border-subtle);
+    padding: 14px 16px;
+    background: var(--s-surface);
+}
+.static-card h3 {
+    margin: 0 0 6px;
+    font-size: 1em;
+    letter-spacing: 1px;
+}
+.static-card p {
+    margin: 0;
+    font-size: 0.85em;
+    color: var(--s-fg-muted);
+}
+.static-more { margin-top: 18px; font-size: 0.9em; }
+
+.static-link-grid {
+    list-style: none;
+    margin: 20px 0 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(3, 84px);
+    gap: 18px;
+    justify-content: center;
+}
+.static-link-grid a {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 14px 6px;
+    border: 1px solid var(--s-border-subtle);
+    background: var(--s-surface);
+    text-decoration: none;
+    font-size: 0.68em;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    transition: background 0.25s ease, border-color 0.25s ease, transform 0.25s ease;
+}
+.static-link-grid a:hover,
+.static-link-grid a:focus-visible {
+    background: var(--s-surface-hover);
+    border-color: var(--s-fg);
+    transform: translateY(-3px);
+    text-decoration: none;
+}
+/* Inline <svg>, not a masked box and not a glyph: this branch has to render
+   on engines that predate CSS masking, and `fill: currentColor` inherits the
+   link colour in every one of them. */
+.static-icon {
+    width: 22px;
+    height: 22px;
+    fill: currentColor;
+}
+
+/* The mirror sections again, but as the scripted path renders them: injected
+   on their own into #content, so the :target routing no longer applies. */
+.static-section-rendered { display: block; width: 100%; }
+.static-section-rendered h1 { margin: 0 0 10px; }
+.static-section-rendered p { margin: 0 0 12px; line-height: 1.65; }
+.static-section-rendered a { color: var(--s-fg); }
+.static-section-rendered a:hover,
+.static-section-rendered a:focus-visible { text-decoration: underline; }
+
+.fetch-offline-note {
+    margin-top: 26px;
+    font-size: 0.72em;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--s-fg-faint);
+}
+.fetch-offline-note .fetch-error-retry { margin-left: 10px; }
+
+.static-note {
+    margin: 40px 0 0;
+    font-size: 0.72em;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--s-fg-faint);
+    max-width: 44ch;
+}
+/* Only worth saying when it is actually true. */
+html.js .static-note { display: none; }
+
+@media (max-width: 600px) {
+    .static-link-grid { grid-template-columns: repeat(2, 96px); }
+    .static-section h1 { font-size: 2em; }
+}
+
+/* ---- Pure-CSS sky --------------------------------------------------------
+   The WebGL starfield needs WebGL; the canvas starfield needs scripting. This
+   one needs neither — three composited layers of tiled radial gradients
+   drifting at different rates, which is enough parallax to read as depth and
+   cheap enough to run on hardware that would struggle with either of the
+   others. It only appears when the other two cannot. */
+.static-sky {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    overflow: hidden;
+    background:
+        radial-gradient(ellipse 70% 50% at 22% 18%, rgba(94, 120, 190, 0.16), transparent 70%),
+        radial-gradient(ellipse 60% 45% at 80% 78%, rgba(150, 92, 176, 0.13), transparent 72%),
+        radial-gradient(ellipse 90% 70% at 50% 50%, transparent 40%, rgba(0, 0, 0, 0.75) 100%),
+        var(--s-bg);
+    animation: skyBreathe 26s ease-in-out infinite alternate;
+}
+html.no-js .static-sky { display: block; }
+
+/* Two star fields. Each is taller than the viewport and translated by exactly
+   one background tile, so the loop is seamless with no JavaScript bookkeeping
+   and no reflow — only a compositor transform. */
+.static-sky::before,
+.static-sky::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -320px;
+    height: calc(100% + 640px);
+    background-repeat: repeat;
+    will-change: transform;
+}
+
+/* Far field: many small, dim stars, drifting slowly. */
+.static-sky::before {
+    background-image:
+        radial-gradient(1px 1px at 24px 38px, rgba(255,255,255,0.55), transparent),
+        radial-gradient(1px 1px at 96px 12px, rgba(255,255,255,0.35), transparent),
+        radial-gradient(1px 1px at 148px 88px, rgba(255,255,255,0.45), transparent),
+        radial-gradient(1px 1px at 210px 148px, rgba(255,255,255,0.30), transparent),
+        radial-gradient(1px 1px at 62px 196px, rgba(255,255,255,0.40), transparent),
+        radial-gradient(1px 1px at 268px 62px, rgba(255,255,255,0.28), transparent),
+        radial-gradient(1px 1px at 186px 246px, rgba(255,255,255,0.38), transparent),
+        radial-gradient(1px 1px at 292px 214px, rgba(255,255,255,0.32), transparent);
+    background-size: 320px 320px;
+    animation: skyDriftFar 150s linear infinite;
+}
+
+/* Near field: fewer, brighter stars with a soft halo, drifting faster, and
+   breathing in and out so the sky is never completely static. */
+.static-sky::after {
+    background-image:
+        radial-gradient(2px 2px at 58px 74px, rgba(255,255,255,0.95), transparent),
+        radial-gradient(2px 2px at 244px 32px, rgba(255,255,255,0.80), transparent),
+        radial-gradient(2.5px 2.5px at 132px 210px, rgba(255,255,255,0.90), transparent),
+        radial-gradient(2px 2px at 352px 158px, rgba(198,214,255,0.85), transparent),
+        radial-gradient(2px 2px at 412px 292px, rgba(255,232,214,0.80), transparent),
+        radial-gradient(3px 3px at 22px 320px, rgba(255,255,255,0.70), transparent);
+    background-size: 460px 460px;
+    animation: skyDriftNear 90s linear infinite,
+               skyTwinkle 7s ease-in-out infinite alternate;
+}
+
+@keyframes skyDriftFar  { to { transform: translate3d(-40px, 320px, 0); } }
+@keyframes skyDriftNear { to { transform: translate3d(70px, 460px, 0); } }
+@keyframes skyTwinkle   { from { opacity: 0.65; } to { opacity: 1; } }
+@keyframes skyBreathe   { from { filter: brightness(0.92); } to { filter: brightness(1.08); } }
+
+body.light-theme .static-sky {
+    background:
+        radial-gradient(ellipse 70% 50% at 22% 18%, rgba(120, 145, 210, 0.14), transparent 70%),
+        radial-gradient(ellipse 60% 45% at 80% 78%, rgba(180, 140, 200, 0.12), transparent 72%),
+        var(--s-bg);
+}
+body.light-theme .static-sky::before,
+body.light-theme .static-sky::after { filter: invert(1); opacity: 0.35; }
+
+@media (prefers-reduced-motion: reduce) {
+    .static-sky,
+    .static-sky::before,
+    .static-sky::after { animation: none !important; }
+    .static-section { animation: none !important; }
+}

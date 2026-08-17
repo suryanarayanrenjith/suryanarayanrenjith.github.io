@@ -23,10 +23,46 @@
     @@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@-->
 
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="no-js">
 <head>
     <meta charset="UTF-8">
+    <!-- Storage that cannot throw. Must run before anything that reads it. -->
+    <script src="/lib/safe-storage.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- Boot capability probe. Deliberately the first script in the document,
+         written in ES3 so that a browser too old to parse the rest of this
+         page can still parse *this*.
+
+         `no-js` is the default state in the markup, and it is only cleared
+         when the engine can actually run the application. That inversion is
+         the point: a plain "does JS run?" test would pass on a 2013 browser,
+         strip the fallback styling, and then leave the visitor staring at a
+         black screen when the first `const` or arrow function failed to
+         parse. Probing for ES-module support instead (`noModule`, the
+         standard module/nomodule discriminator) tracks the real requirement,
+         because the animation libraries load as a module and every inline
+         script here is written in modern syntax.
+
+         Anything that fails the probe keeps `no-js` and gets the static
+         mirror: fully navigable, fully readable, no scripting required. -->
+    <script>
+    (function (d) {
+        var ok = false;
+        try {
+            ok = ('noModule' in d.createElement('script')) &&
+                 typeof window.fetch === 'function' &&
+                 typeof window.Promise === 'function' &&
+                 typeof window.MutationObserver === 'function' &&
+                 typeof window.requestAnimationFrame === 'function' &&
+                 !!d.documentElement.classList;
+        } catch (e) { ok = false; }
+        var el = d.documentElement;
+        el.className = ok
+            ? el.className.replace(/(^|\s)no-js(\s|$)/, '$1js$2')
+            : el.className + ' legacy-engine';
+    })(document);
+    </script>
     <meta property="og:title" content="Surya Website" />
     <meta property="og:description" content="Fusing Imagination with Innovation." />
     <meta property="og:image" content="https://surya.is-a.dev/assets/bg.webp" />
@@ -109,70 +145,119 @@
     gtag('config', 'G-0QSEZ9VSPZ');
     </script> 
     <title>Suryanarayan Renjith</title>
-    <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css" media="print" onload="this.media='all'">
-    <noscript><link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css"></noscript>
+
+    <!-- Icons. Not a webfont: every glyph is inline SVG geometry painted with
+         a CSS mask (see scripts/icons.mjs). Loaded as a plain, render-blocking
+         stylesheet on purpose — it must be a normal <link>, never a
+         media="print" + onload swap, because that trick needs JavaScript and
+         icons have to survive with scripting disabled. -->
+    <link rel="stylesheet" href="/vendor/icons.css">
     <script>
-  (async function verifyAndProceed() {
-    function getFingerprint() {
-      return `${navigator.userAgent}-${screen.width}-${screen.height}-${navigator.language}-${window.devicePixelRatio}`;
-    }
-    
-    const now = Date.now();
-    const lastRefresh = localStorage.getItem('lastRefresh');
-    let suspicious = false;
-    
-    if (lastRefresh && (now - parseInt(lastRefresh, 10) < 2000)) {
-      suspicious = true;
-    }
-    localStorage.setItem('lastRefresh', now);
-    
-    try {
-      const response = await fetch('https://surya-verify.vercel.app/api/verify-user', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          fingerprint: getFingerprint(),
-          suspicious: suspicious
-        })
-      });
-      
-      const data = await response.json();
+  /* Visitor checks.
+   *
+   * Both of these call an external API on a different origin, and both used to
+   * be able to take the site down on their own: the proxy check redirected to
+   * /policy.html from its `catch`, so *any* failure to reach the API — the
+   * Vercel deployment sleeping, a DNS hiccup, an offline visitor, a privacy
+   * extension refusing the cross-origin request, a corporate firewall — sent
+   * the visitor away from a site that was working perfectly.
+   *
+   * They now fail open. A check that cannot run is not a check that failed:
+   * only a definitive, well-formed "no" from the API redirects. That is the
+   * correct trade for a public portfolio, where a false positive costs a real
+   * reader and a false negative costs nothing. Both checks are also given a
+   * hard timeout so a hanging request can never wedge the boot path. */
+  (function () {
+    var VERIFY_ORIGIN = 'https://surya-verify.vercel.app';
+    var TIMEOUT_MS = 6000;
 
-      if (data.suspicious === true || !data.verified) {
-        window.location.href = '/404';
-        return;
+    // Storage throws, not returns null, when a browser blocks it (Safari
+    // private mode, "block all cookies", NoScript's DOM-storage capability).
+    // An unguarded read here used to abort this whole script block.
+    function readStore(key) {
+      try { return window.localStorage.getItem(key); } catch (e) { return null; }
+    }
+    function writeStore(key, value) {
+      try { window.localStorage.setItem(key, value); } catch (e) { /* non-fatal */ }
+    }
+
+    // fetch() with a deadline, on browsers with and without AbortController.
+    function fetchWithTimeout(url, options) {
+      if (typeof window.fetch !== 'function') return Promise.reject(new Error('no fetch'));
+      var opts = options || {};
+      var controller = null;
+      try {
+        if (typeof AbortController === 'function') {
+          controller = new AbortController();
+          opts.signal = controller.signal;
+        }
+      } catch (e) {}
+      return new Promise(function (resolve, reject) {
+        var settled = false;
+        var timer = setTimeout(function () {
+          if (settled) return;
+          settled = true;
+          if (controller) { try { controller.abort(); } catch (e) {} }
+          reject(new Error('timeout'));
+        }, TIMEOUT_MS);
+        window.fetch(url, opts).then(function (res) {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          resolve(res);
+        }, function (err) {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          reject(err);
+        });
+      });
+    }
+
+    function fingerprint() {
+      try {
+        return navigator.userAgent + '-' + screen.width + '-' + screen.height +
+               '-' + navigator.language + '-' + window.devicePixelRatio;
+      } catch (e) {
+        return 'unavailable';
       }
-      
-      console.log('User verified. Proceeding to the site...');
-    } catch (error) {
-      console.error('Error verifying user');
     }
+
+    // --- Rapid-refresh / bot heuristic ------------------------------------
+    var now = Date.now();
+    var lastRefresh = readStore('lastRefresh');
+    var suspicious = !!(lastRefresh && (now - parseInt(lastRefresh, 10) < 2000));
+    writeStore('lastRefresh', String(now));
+
+    fetchWithTimeout(VERIFY_ORIGIN + '/api/verify-user', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fingerprint: fingerprint(), suspicious: suspicious })
+    }).then(function (response) {
+      if (!response.ok) return null;          // fail open
+      return response.json();
+    }).then(function (data) {
+      if (!data || typeof data !== 'object') return;   // fail open
+      if (data.suspicious === true || data.verified === false) {
+        window.location.replace('/404');
+      }
+    })['catch'](function () { /* unreachable API: fail open */ });
+
+    // --- Open-proxy / anonymiser check ------------------------------------
+    // Only an explicit boolean `true` — the API's positive signal — blocks.
+    // Anything else (network error, non-200, malformed body, timeout) lets
+    // the visitor through.
+    fetchWithTimeout(VERIFY_ORIGIN + '/api/verify-proxy', {
+      method: 'GET',
+      mode: 'cors',
+      credentials: 'omit'
+    }).then(function (res) {
+      if (!res.ok) return null;
+      return res.json();
+    }).then(function (data) {
+      if (data === true) window.location.replace('/policy.html');
+    })['catch'](function () { /* unreachable API: fail open */ });
   })();
-        
-(async function() {
-    function block() {
-      window.location.href = '/policy.html';
-    }
-
-    try {
-      const res = await fetch('https://surya-verify.vercel.app/api/verify-proxy', {
-        method: 'GET',
-        mode: 'cors',
-        credentials: 'omit'
-      });
-
-      if (!res.ok) return block();
-
-      const data = await res.json();
-      if (typeof data !== 'boolean') return block();
-
-      if (data) return block();
-
-    } catch (err) {
-      console.error('Proxy check error');
-      block();
-    }
-  })(); 
 </script>
 
     <script>
@@ -232,33 +317,25 @@
 
 <script>
 (function() {
-    if (localStorage.getItem('suryaLightTheme') === 'true') {
-        document.body.classList.add('light-theme');
-        window.__lightThemeOnLoad = true;
-    }
+    // Storage can throw outright (private mode, blocked cookies, disabled DOM
+    // storage) — never let a preference lookup take the page down with it.
+    try {
+        if (window.localStorage.getItem('suryaLightTheme') === 'true') {
+            document.body.classList.add('light-theme');
+            window.__lightThemeOnLoad = true;
+        }
+    } catch (e) {}
 })();
 </script>
 
-<i id="fa-test" class="fa-solid fa-circle-exclamation"></i>
+<!-- The Font Awesome load probe and its "please whitelist the CDN" notice
+     used to live here. Both are gone: icons are inline SVG masks in
+     /vendor/icons.css now, so there is no font to load, nothing to whitelist,
+     and no failure mode left to detect. -->
 
-<script>
-    function isFontAwesomeLoaded() {
-        const testIcon = document.getElementById('fa-test');
-        if (!testIcon) return;
-        const iconWidth = window.getComputedStyle(testIcon).width;
-        if (!iconWidth || parseFloat(iconWidth) === 0) {
-            const notice = document.createElement('div');
-            notice.className = 'fa-fallback-notice';
-            notice.textContent = 'Some icons may not display correctly. Please whitelist the Font Awesome CDN.';
-            const dismiss = document.createElement('button');
-            dismiss.textContent = 'Dismiss';
-            dismiss.addEventListener('click', () => notice.remove());
-            notice.appendChild(dismiss);
-            document.body.appendChild(notice);
-        }
-    }
-    window.addEventListener('load', isFontAwesomeLoaded, { once: true });
-</script>
+<!-- Last-resort background. Hidden unless html.no-js is still set, i.e. when
+     neither the WebGL starfield nor the canvas one can run. Pure CSS. -->
+<div class="static-sky" aria-hidden="true"></div>
 
 <script>
 function isDesktop() {
@@ -440,10 +517,16 @@ function isDesktop() {
     <header>
         <nav class="menu-bar" aria-label="Main navigation">
             <ul>
-                <li><a href="#" data-section="home">Home</a></li>
-                <li><a href="#" data-section="about">About</a></li>
-                <li><a href="#" data-section="projects">Projects</a></li>
-                <li><a href="#" data-section="resume">Resume</a></li>
+                <!-- Real fragment targets, not `href="#"`. With the app
+                     running, the click handler calls preventDefault() and
+                     nothing navigates, exactly as before. Without it, these
+                     become ordinary in-page links and the browser's :target
+                     matching drives the static mirror — a working nav with
+                     zero JavaScript. -->
+                <li><a href="#home" data-section="home">Home</a></li>
+                <li><a href="#about" data-section="about">About</a></li>
+                <li><a href="#projects" data-section="projects">Projects</a></li>
+                <li><a href="#resume" data-section="resume">Resume</a></li>
                 <li class="palette-button-container">
                     <button class="palette-button" id="paletteButton"
                             type="button"
@@ -2020,10 +2103,23 @@ function isDesktop() {
             });
           </script>
     
+    <!-- The old <noscript> block here said "Please enable JavaScript to use
+         this website." It has been deleted rather than reworded: the site no
+         longer needs JavaScript to be used, so the message would be a lie.
+         The static mirror further down renders the whole site instead. -->
     <noscript>
-        <div class="offline-message" style="display: block;">
-            Please enable JavaScript to use this website.
-        </div>
+        <style>
+            /* Nothing below this point can run, so anything JavaScript is
+               responsible for removing has to be removed by CSS instead. */
+            #preloader { display: none !important; }
+            #animationCanvas, #audioVisualizerCanvas { display: none !important; }
+            .cursor-dot, .cursor-dot-outline, .vortex-cube-layer { display: none !important; }
+            .progress-bar, .top-loading-bar, .section-indicator { display: none !important; }
+            #keyboard-popups, #music-popup, .command-palette,
+            .palette-button-container, .music-button-container,
+            .matrix-overlay, .cli-terminal-overlay, .cli-dock-pill { display: none !important; }
+            body { cursor: auto !important; }
+        </style>
     </noscript>
 
     <script>   
@@ -2033,6 +2129,50 @@ function isDesktop() {
 
         const sectionCache = {};
         const inflightFetches = {};
+
+        /* ---- Local mirror of every section ---------------------------------
+         * The static markup in #content is not just a no-JavaScript courtesy;
+         * it is a genuine second copy of the site's content that happens to
+         * already be in the document. Lifting it into a map here lets the
+         * scripted path use it too:
+         *
+         *   • as the first paint, instead of a grey skeleton, while the
+         *     worker request is still in flight — real words, immediately;
+         *   • as the render source when the worker cannot be reached at all,
+         *     instead of an error card. A visitor with no network path to the
+         *     worker still gets a complete, readable site.
+         *
+         * Captured lazily on first use and eagerly at DOMContentLoaded,
+         * whichever happens first, because #content is parsed after this
+         * script block. */
+        let staticSections = null;
+        function captureStaticSections() {
+            if (staticSections) return staticSections;
+            staticSections = {};
+            const mirror = document.getElementById('staticMirror');
+            if (!mirror) return staticSections;
+            mirror.querySelectorAll('[data-static-section]').forEach(node => {
+                const name = node.getAttribute('data-static-section');
+                if (!name) return;
+                // `:target` only ever shows one at a time; once a section is
+                // rendered on its own it should always be visible.
+                const clone = node.cloneNode(true);
+                clone.classList.remove('static-section', 'static-section--home');
+                clone.removeAttribute('id');
+                clone.classList.add('static-section-rendered');
+                staticSections[name] = clone.outerHTML;
+            });
+            return staticSections;
+        }
+        document.addEventListener('DOMContentLoaded', captureStaticSections);
+
+        /** Local HTML for a section, or null when there is none. */
+        function localFallback(section) {
+            const map = captureStaticSections();
+            return Object.prototype.hasOwnProperty.call(map, section)
+                ? map[section]
+                : null;
+        }
 
         function fetchSection(section) {
             if (sectionCache[section]) {
@@ -2117,6 +2257,14 @@ function isDesktop() {
 
         function buildSkeleton(section) {
             const sec = section || 'home';
+
+            // A shaped grey placeholder is only worth showing when there is
+            // nothing better. There usually is: the static mirror already
+            // holds a real version of this section, so show that instead and
+            // let the worker's richer HTML fade in over it when it lands.
+            const local = localFallback(sec);
+            if (local) return local;
+
             if (sec === 'projects') {
                 let cards = '';
                 for (let i = 0; i < 6; i++) {
@@ -2176,6 +2324,21 @@ function isDesktop() {
         function buildErrorUI(section, direction) {
             lastFailedSection = section;
             lastFailedDirection = direction;
+
+            // An error card is the right answer only when there is genuinely
+            // nothing to show. When the section worker is unreachable but the
+            // page itself loaded fine, the local copy is a far better outcome
+            // than a dead end — the visitor reads the content and the retry
+            // stays available for the richer version.
+            const local = localFallback(section);
+            if (local) {
+                return local +
+                    '<p class="fetch-offline-note">' +
+                    'Offline copy — the live version could not be reached. ' +
+                    '<button type="button" class="fetch-error-retry" id="retryFetchBtn">Retry</button>' +
+                    '</p>';
+            }
+
             return '<div class="fetch-error">' +
                 '<div class="fetch-error-icon">&#x26A0;</div>' +
                 '<p>Something went wrong loading this section. Check your connection and try again.</p>' +
@@ -3026,7 +3189,122 @@ function isDesktop() {
         <span class="section-indicator-total">04</span>
     </div>
 
-    <div class="container" id="content"></div>
+    <!-- ============================================================
+         STATIC MIRROR
+         ============================================================
+         A complete, self-contained copy of every section, in the page
+         itself. It exists because the live content is fetched from a
+         Cloudflare Worker at runtime, which means the whole site used to
+         depend on three things going right — scripting enabled, a modern
+         enough engine, and a reachable worker. Any one of them failing left
+         a visitor with an empty black page.
+
+         This markup covers all three at once:
+
+           1. No scripting at all. The mirror is plain HTML in #content, and
+              the header nav points at real fragment identifiers, so the
+              browser's own :target matching does the section switching. No
+              JavaScript is involved in navigating the site.
+           2. Scripting on, engine too old to run the app (the boot probe in
+              <head> keeps html.no-js in that case). Same path as above.
+           3. Scripting fine, worker unreachable. The app captures this
+              markup on boot and re-uses it as the render source, so a failed
+              fetch shows real content instead of an error card.
+
+         In the normal case the app overwrites #content with the worker's
+         richer HTML within a frame or two, so nothing here is ever seen.
+         Icons are inline <svg>, not the masked-CSS ones used elsewhere,
+         because this branch has to survive browsers old enough to predate
+         CSS masking entirely. -->
+    <div class="container" id="content">
+      <div class="static-mirror" id="staticMirror">
+
+        <section class="static-section" id="about" data-static-section="about">
+          <img src="/assets/pic/profile-pic-bleach.png" alt="Suryanarayan Renjith"
+               class="static-avatar" width="90" height="90" decoding="async">
+          <h1 class="animated-text">About Me</h1>
+          <p class="tagline">Hi! I'm Suryanarayan Renjith.</p>
+          <p>I've always had a hacker mindset. I enjoy exploring vulnerabilities and building highly secure software.</p>
+          <p>That drive to build led me to found my own <a href="/Goto/?id=vexylon">startup</a> and solo-develop a custom <a href="/Goto/?id=space_attack">game</a>.</p>
+          <p>Dive in to <a href="#links">explore</a> my portfolio and let's get in touch.</p>
+        </section>
+
+        <section class="static-section" id="projects" data-static-section="projects">
+          <h1 class="animated-text">Projects</h1>
+          <p class="tagline">Curious what I've been up to? Here are my favorite recent projects.</p>
+          <ul class="static-project-grid">
+            <li class="static-card">
+              <h3><a href="/Goto/?id=github/PrivacyLens" rel="noopener noreferrer">PrivacyLens</a></h3>
+              <p>Privacy inspection tooling.</p>
+            </li>
+            <li class="static-card">
+              <h3><a href="/Goto/?id=github/DeadCredentials" rel="noopener noreferrer">DeadCredentials</a></h3>
+              <p>Credential exposure research.</p>
+            </li>
+            <li class="static-card">
+              <h3><a href="/Goto/?id=github/gmailnator-classifier" rel="noopener noreferrer">Gmailnator Classifier</a></h3>
+              <p>Disposable-address classification.</p>
+            </li>
+            <li class="static-card">
+              <h3><a href="/Goto/?id=github/TaskMarket" rel="noopener noreferrer">TaskMarket</a></h3>
+              <p>Task marketplace platform.</p>
+            </li>
+            <li class="static-card">
+              <h3><a href="/Goto/?id=github/TrustProof" rel="noopener noreferrer">TrustProof</a></h3>
+              <p>Verifiable trust primitives.</p>
+            </li>
+          </ul>
+          <p class="static-more"><a href="/Goto/?id=github" rel="noopener noreferrer">All repositories on GitHub</a></p>
+        </section>
+
+        <section class="static-section" id="resume" data-static-section="resume">
+          <h1 class="animated-text">Resume</h1>
+          <p class="tagline">Curious about my professional background? Take a look at my resume.</p>
+          <p class="static-cta"><a href="/Resume/">Read My Resume</a></p>
+        </section>
+
+        <section class="static-section" id="links" data-static-section="links">
+          <h1 class="animated-text">Connections</h1>
+          <p class="tagline">Where to find me.</p>
+          <ul class="static-link-grid">
+            <li><a href="/Goto/?id=mail" rel="noopener noreferrer">
+              <svg class="static-icon" viewBox="0 0 512 512" aria-hidden="true" focusable="false"><path d="M498.1 5.6c10.1 7 15.4 19.1 13.5 31.2l-64 416c-1.5 9.7-7.4 18.2-16 23s-18.9 5.4-28 1.6L284 427.7l-68.5 74.1c-8.9 9.7-22.9 12.9-35.2 8.1S160 493.2 160 480l0-83.6c0-4 1.5-7.8 4.2-10.8L331.8 202.8c5.8-6.3 5.6-16-.4-22s-15.7-6.4-22-.7L106 360.8 17.7 316.6C7.1 311.3 .3 300.7 0 288.9s5.9-22.8 16.1-28.7l448-256c10.7-6.1 23.9-5.5 34 1.4z"/></svg>
+              <span>Mail</span></a></li>
+            <li><a href="/Goto/?id=github" rel="noopener noreferrer">
+              <svg class="static-icon" viewBox="0 0 496 512" aria-hidden="true" focusable="false"><path d="M165.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6zm-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3zm44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9zM244.8 8C106.1 8 0 113.3 0 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C428.2 457.8 496 362.9 496 252 496 113.3 383.5 8 244.8 8zM97.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1zm-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7zm32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1zm-11.4-14.7c-1.6 1-1.6 3.6 0 5.9 1.6 2.3 4.3 3.3 5.6 2.3 1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2z"/></svg>
+              <span>GitHub</span></a></li>
+            <li><a href="/Goto/?id=twitter" rel="noopener noreferrer">
+              <svg class="static-icon" viewBox="0 0 512 512" aria-hidden="true" focusable="false"><path d="M459.37 151.716c.325 4.548.325 9.097.325 13.645 0 138.72-105.583 298.558-298.558 298.558-59.452 0-114.68-17.219-161.137-47.106 8.447.974 16.568 1.299 25.34 1.299 49.055 0 94.213-16.568 130.274-44.832-46.132-.975-84.792-31.188-98.112-72.772 6.498.974 12.995 1.624 19.818 1.624 9.421 0 18.843-1.3 27.614-3.573-48.081-9.747-84.143-51.98-84.143-102.985v-1.299c13.969 7.797 30.214 12.67 47.431 13.319-28.264-18.843-46.781-51.005-46.781-87.391 0-19.492 5.197-37.36 14.294-52.954 51.655 63.675 129.3 105.258 216.365 109.807-1.624-7.797-2.599-15.918-2.599-24.04 0-57.828 46.782-104.934 104.934-104.934 30.213 0 57.502 12.67 76.67 33.137 23.715-4.548 46.456-13.32 66.599-25.34-7.798 24.366-24.366 44.833-46.132 57.827 21.117-2.273 41.584-8.122 60.426-16.243-14.292 20.791-32.161 39.308-52.628 54.253z"/></svg>
+              <span>Twitter</span></a></li>
+            <li><a href="/Goto/?id=linkedin" rel="noopener noreferrer">
+              <svg class="static-icon" viewBox="0 0 448 512" aria-hidden="true" focusable="false"><path d="M416 32H31.9C14.3 32 0 46.5 0 64.3v383.4C0 465.5 14.3 480 31.9 480H416c17.6 0 32-14.5 32-32.3V64.3c0-17.8-14.4-32.3-32-32.3zM135.4 416H69V202.2h66.5V416zm-33.2-243c-21.3 0-38.5-17.3-38.5-38.5S80.9 96 102.2 96c21.2 0 38.5 17.3 38.5 38.5 0 21.3-17.2 38.5-38.5 38.5zm282.1 243h-66.4V312c0-24.8-.5-56.7-34.5-56.7-34.6 0-39.9 27-39.9 54.9V416h-66.4V202.2h63.7v29.2h.9c8.9-16.8 30.6-34.5 62.9-34.5 67.2 0 79.7 44.3 79.7 101.9V416z"/></svg>
+              <span>LinkedIn</span></a></li>
+            <li><a href="/Goto/?id=space_attack" rel="noopener noreferrer">
+              <svg class="static-icon" viewBox="0 0 512 512" aria-hidden="true" focusable="false"><path d="M156.6 384.9L125.7 354c-8.5-8.5-11.5-20.8-7.7-32.2c3-8.9 7-20.5 11.8-33.8L24 288c-8.6 0-16.6-4.6-20.9-12.1s-4.2-16.7 .2-24.1l52.5-88.5c13-21.9 36.5-35.3 61.9-35.3l82.3 0c2.4-4 4.8-7.7 7.2-11.3C289.1-4.1 411.1-8.1 483.9 5.3c11.6 2.1 20.6 11.2 22.8 22.8c13.4 72.9 9.3 194.8-111.4 276.7c-3.5 2.4-7.3 4.8-11.3 7.2l0 82.3c0 25.4-13.4 49-35.3 61.9l-88.5 52.5c-7.4 4.4-16.6 4.5-24.1 .2s-12.1-12.2-12.1-20.9l0-107.2c-14.1 4.9-26.4 8.9-35.7 11.9c-11.2 3.6-23.4 .5-31.8-7.8zM384 168a40 40 0 1 0 0-80 40 40 0 1 0 0 80z"/></svg>
+              <span>Game</span></a></li>
+            <li><a href="/Contact/">
+              <svg class="static-icon" viewBox="0 0 576 512" aria-hidden="true" focusable="false"><path d="M64 32C28.7 32 0 60.7 0 96L0 416c0 35.3 28.7 64 64 64l448 0c35.3 0 64-28.7 64-64l0-320c0-35.3-28.7-64-64-64L64 32zm80 256l64 0c44.2 0 80 35.8 80 80c0 8.8-7.2 16-16 16L80 384c-8.8 0-16-7.2-16-16c0-44.2 35.8-80 80-80zm-32-96a64 64 0 1 1 128 0 64 64 0 1 1 -128 0zm256-32l128 0c8.8 0 16 7.2 16 16s-7.2 16-16 16l-128 0c-8.8 0-16-7.2-16-16s7.2-16 16-16zm0 64l128 0c8.8 0 16 7.2 16 16s-7.2 16-16 16l-128 0c-8.8 0-16-7.2-16-16s7.2-16 16-16zm0 64l128 0c8.8 0 16 7.2 16 16s-7.2 16-16 16l-128 0c-8.8 0-16-7.2-16-16s7.2-16 16-16z"/></svg>
+              <span>Contact</span></a></li>
+          </ul>
+        </section>
+
+        <!-- Home is last in source order and pulled back to first visually
+             with `order`. That ordering is what makes the pure-CSS routing
+             work: `.static-section:target ~ #home` can only hide home if
+             home follows every other section as a sibling, and CSS has no
+             previous-sibling combinator. -->
+        <section class="static-section static-section--home" id="home" data-static-section="home">
+          <h1 class="animated-text">Software Innovations Revealed</h1>
+          <p class="tagline">I build software, solve problems, and love creating new things.</p>
+          <p class="static-cta"><a href="#links">Discover My Work</a></p>
+        </section>
+
+        <p class="static-note" role="note">
+          You're seeing the lightweight version of this site — it works without
+          JavaScript, WebGL, or web fonts.
+        </p>
+      </div>
+    </div>
     <div class="top-loading-bar" id="topLoadingBar"></div>
     
     <div id="preloader">
@@ -3284,7 +3562,11 @@ document.addEventListener('DOMContentLoaded', function() {
 </script>
     
     <footer>
-        <p id="footer-text"></p>
+        <!-- Written into the markup rather than left empty for script.js to
+             fill in. An empty footer is not a graceful degradation, it is a
+             missing copyright line; the script still overwrites this with the
+             live year the moment it runs. -->
+        <p id="footer-text">&copy; Suryanarayan Renjith. All rights reserved.</p>
     </footer>
     <canvas id="animationCanvas" aria-hidden="true"></canvas>
     <canvas id="audioVisualizerCanvas" aria-hidden="true"></canvas>
@@ -3301,6 +3583,37 @@ document.addEventListener('DOMContentLoaded', function() {
           return;
       }
       if (!preloader) return;
+
+      /* The preloader is a full-screen opaque overlay, which makes it the
+       * single most dangerous element on the page: whatever removes it has to
+       * be guaranteed to run. It used to be removed only by the completion
+       * callback at the end of a ~4.2s anime.js timeline, so anything that
+       * stopped the timeline from being built — anime.js or Letterize.js
+       * failing to load, an exception anywhere in the ~200 lines below —
+       * left the visitor looking at a black rectangle, permanently, with a
+       * fully functional site sitting behind it.
+       *
+       * Three independent guards now cover that:
+       *   1. dismiss() below, callable from anywhere, idempotent.
+       *   2. the try/catch around the whole timeline: if the animation cannot
+       *      be built, the overlay is dismissed immediately rather than left
+       *      standing.
+       *   3. a CSS `preloaderFailsafe` animation in styles.css, which needs
+       *      no JavaScript at all and therefore survives even a script that
+       *      dies before reaching this line. */
+      const dismiss = () => {
+          if (preloader.dataset.dismissed === '1') return;
+          preloader.dataset.dismissed = '1';
+          preloader.style.display = 'none';
+          document.body.classList.add('loaded');
+      };
+
+      if (typeof anime === 'undefined' || typeof Letterize === 'undefined') {
+          dismiss();
+          return;
+      }
+
+      try {
 
       const TOTAL = 4200;
 
@@ -3543,10 +3856,19 @@ document.addEventListener('DOMContentLoaded', function() {
           easing: 'easeInExpo', duration: 300,
           complete: function() {
               decodeIntervals.forEach(function(id) { clearInterval(id); });
-              preloader.style.display = 'none';
-              document.body.classList.add('loaded');
+              dismiss();
           }
       }, TOTAL - 250);
+
+      // Belt-and-braces: even if the timeline is built but never completes
+      // (a tab backgrounded at the wrong moment, a paused rAF clock), the
+      // overlay comes down on schedule.
+      setTimeout(dismiss, TOTAL + 1200);
+
+      } catch (err) {
+          // The animation is decoration. Losing it must never cost the site.
+          dismiss();
+      }
   });
 </script>
 
@@ -3597,8 +3919,9 @@ document.addEventListener('DOMContentLoaded', function() {
         const canvas = document.getElementById('animationCanvas');
         if (canvas) canvas.style.opacity = nextEnabled ? '1' : '0';
 
-        const fallbackOverlay = document.getElementById('fallback-particles');
-        if (fallbackOverlay) fallbackOverlay.style.display = nextEnabled ? 'block' : 'none';
+        // The #fallback-particles DOM overlay this used to toggle is gone —
+        // the 2D renderer draws its own depth layers into the same canvas, so
+        // there is only one surface to switch off now.
 
         window.dispatchEvent(new CustomEvent('starfieldToggle', {
             detail: { enabled: nextEnabled }
@@ -3628,303 +3951,801 @@ document.addEventListener('DOMContentLoaded', function() {
             try {
                 const canvas = document.createElement('canvas');
                 const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
-                return !!(gl && gl instanceof WebGLRenderingContext);
+                const ok = !!(gl && gl instanceof WebGLRenderingContext);
+                // Browsers cap live WebGL contexts (~16) and drop the oldest
+                // when the cap is hit. A probe that holds one open costs the
+                // real renderer a slot for no reason, so hand it straight
+                // back.
+                if (ok) {
+                    const lose = gl.getExtension('WEBGL_lose_context');
+                    if (lose) lose.loseContext();
+                }
+                return ok;
             } catch (e) {
                 return false;
             }
         }
 
+    /* =====================================================================
+     * DEEP FIELD — the non-WebGL background
+     * =====================================================================
+     * This is what renders when the WebGL starfield cannot: no GPU, a driver
+     * on the browser's blocklist, a privacy extension refusing the `webgl`
+     * capability, software rendering, or hardware old enough that a shader
+     * pipeline is a bad idea. It is a plain 2D canvas — no WebGL, no
+     * libraries, no shaders — and it is deliberately not a downgrade in
+     * appearance, only in technique.
+     *
+     * The composition, back to front:
+     *
+     *   nebula    a handful of coloured clouds, rendered once into a
+     *             tenth-scale offscreen canvas and composited scaled up.
+     *             Upscaling a tiny bitmap is what gives the soft falloff for
+     *             free — there is no per-frame gradient work at all.
+     *   stars     three parallax depths. Depth sets size, brightness, speed
+     *             and colour temperature, so the field reads as volume
+     *             rather than as confetti on a plane.
+     *   drift     positions advance along a coarse flow field re-seeded a
+     *             few times a second and sampled bilinearly, which is what
+     *             makes the motion curl and wander instead of sliding in a
+     *             straight line.
+     *   links     faint lines between near-depth neighbours, found through a
+     *             uniform spatial hash. The previous fallback compared every
+     *             star to every other star each frame; this visits only the
+     *             adjacent buckets, so the cost is linear rather than
+     *             quadratic and it can afford far more stars.
+     *   meteors   occasional streaks with a tapered gradient trail.
+     *   vignette  one cached bitmap, composited each frame.
+     *
+     * PERFORMANCE, ON PURPOSE
+     * -----------------------
+     * Everything above is arranged so that the per-frame work is drawImage
+     * calls and arithmetic on typed arrays. Star glows are pre-rendered once
+     * into sprite bitmaps per depth and colour, because `createRadialGradient`
+     * per star per frame is the single most reliable way to make a canvas
+     * animation crawl. Nothing is allocated in the loop.
+     *
+     * On top of that sits a quality governor: it watches a rolling median of
+     * frame times and steps the whole scene down — fewer stars, then no
+     * links, then no nebula — when frames run long, and steps back up when
+     * they do not. The machines that land in this code path are exactly the
+     * ones that cannot be assumed to keep up, so the renderer measures
+     * instead of assuming.
+     * ===================================================================== */
     function fallbackToCanvasAnimation() {
 
-    document.body.style.cursor = 'crosshair';
+        // A monotonic clock, with a fallback for engines that predate
+        // performance.now(). Frame accounting only needs milliseconds.
+        const P = window.performance;
+        const clock = (P && typeof P.now === 'function')
+            ? function () { return P.now(); }
+            : function () { return Date.now(); };
 
-    const isLightInit = document.body.classList.contains('light-theme');
-    let starR = isLightInit ? 30 : 255;
-    let starG = isLightInit ? 30 : 255;
-    let starB = isLightInit ? 30 : 255;
-    window.addEventListener('themeChanged', (e) => {
-        if (e.detail && e.detail.light) {
-            starR = 30; starG = 30; starB = 30;
-        } else {
-            starR = 255; starG = 255; starB = 255;
+        const canvas = document.getElementById('animationCanvas');
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d', { alpha: true });
+        if (!ctx) return;
+
+        document.body.style.cursor = 'crosshair';
+
+        // ---- Preferences & state ------------------------------------------
+        const reduceMotion = (function () {
+            try {
+                return !!(window.matchMedia &&
+                          window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+            } catch (e) { return false; }
+        })();
+
+        let isLight = document.body.classList.contains('light-theme');
+        let enabled = !(window.__starfieldState && window.__starfieldState.enabled === false);
+        let frozen  = !!(window.__starfieldFreezeState && window.__starfieldFreezeState.frozen === true);
+        canvas.style.opacity = enabled ? '1' : '0';
+
+        // ---- Quality tiers -------------------------------------------------
+        // Tier 0 is the full scene; each step up sheds the most expensive
+        // thing left. The governor at the bottom of the loop moves between
+        // them. Starting tier is a guess from whatever the device is willing
+        // to tell us; the measurements correct it within a second either way.
+        const TIERS = [
+            { stars: 340, links: true,  nebula: true,  meteors: 2, scale: 1.5 },
+            { stars: 240, links: true,  nebula: true,  meteors: 2, scale: 1.25 },
+            { stars: 170, links: false, nebula: true,  meteors: 1, scale: 1.0 },
+            { stars: 110, links: false, nebula: false, meteors: 1, scale: 1.0 },
+            { stars: 70,  links: false, nebula: false, meteors: 0, scale: 1.0 }
+        ];
+
+        function initialTier() {
+            let t = 1;
+            try {
+                const cores = navigator.hardwareConcurrency || 4;
+                const mem = navigator.deviceMemory || 4;
+                if (cores <= 2 || mem <= 2) t = 3;
+                else if (cores <= 4 || mem <= 4) t = 2;
+                else t = 0;
+                // A phone-sized viewport has fewer pixels to fill but usually
+                // less thermal headroom; meet in the middle.
+                if (window.innerWidth < 700) t = Math.max(t, 1);
+            } catch (e) {}
+            return t;
         }
-    });
 
-    const canvas = document.getElementById('animationCanvas');
-    const ctx = canvas.getContext('2d');
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
+        let tier = reduceMotion ? 1 : initialTier();
+        let quality = TIERS[tier];
 
-    let fallbackEnabled = !(window.__starfieldState && window.__starfieldState.enabled === false);
-    let fallbackFrozen = !!(window.__starfieldFreezeState && window.__starfieldFreezeState.frozen === true);
-    let hasFallbackFrame = false;
-    let fallbackOverlay = null;
-    canvas.style.opacity = fallbackEnabled ? '1' : '0';
+        // ---- Canvas sizing -------------------------------------------------
+        // Measured from the element's own layout box, not from
+        // window.innerWidth/innerHeight. Those two are not the same number
+        // often enough to matter: a classic scrollbar takes ~15px off the
+        // width, browser chrome and mobile URL bars take a variable slice off
+        // the height, and page zoom rounds differently. Sizing the backing
+        // store from the window while the element is laid out by CSS at 100%
+        // leaves an unpainted band along the right and bottom edges — visible
+        // as a hard black line across the bottom of the screen.
+        let cssW = 0, cssH = 0, dpr = 1;
 
-    window.addEventListener('starfieldToggle', (event) => {
-        fallbackEnabled = !!(event.detail && event.detail.enabled);
-        canvas.style.opacity = fallbackEnabled ? '1' : '0';
-        if (fallbackOverlay) {
-            fallbackOverlay.style.display = fallbackEnabled ? 'block' : 'none';
+        function measure() {
+            let w = 0, h = 0;
+            try {
+                const rect = canvas.getBoundingClientRect();
+                w = Math.round(rect.width);
+                h = Math.round(rect.height);
+            } catch (e) {}
+            // Before the element has been laid out (or if it is display:none),
+            // the rect is zero — fall back to the viewport.
+            cssW = Math.max(1, w || window.innerWidth || 1);
+            cssH = Math.max(1, h || window.innerHeight || 1);
         }
-    });
 
-    window.addEventListener('starfieldFreeze', (event) => {
-        fallbackFrozen = !!(event.detail && event.detail.frozen);
-    });
+        function resize() {
+            measure();
+            dpr = Math.min(window.devicePixelRatio || 1, quality.scale);
+            canvas.width  = Math.floor(cssW * dpr);
+            canvas.height = Math.floor(cssH * dpr);
+            // Intentionally no inline style width/height: the stylesheet lays
+            // the canvas out at 100%/100% of the viewport, and measure()
+            // reads whatever that resolved to.
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            buildVignette();
+            buildNebula();
+        }
 
-    window.addEventListener('resize', () => {
-        canvas.width = window.innerWidth;
-        canvas.height = window.innerHeight;
-    });
+        // ---- Palettes ------------------------------------------------------
+        // Real starlight is not white. Three colour temperatures — cool blue,
+        // neutral, warm amber — mixed mostly neutral, is enough to make the
+        // field feel photographed rather than generated.
+        const DARK_COLORS  = ['255,255,255', '190,214,255', '255,226,196', '214,226,255'];
+        const LIGHT_COLORS = ['24,24,32', '38,46,78', '70,48,32', '30,34,52'];
+        function palette() { return isLight ? LIGHT_COLORS : DARK_COLORS; }
 
-    const stars = [];
-    // Capped for the O(n^2) collision pass: 200 stars ≈ 20k checks/frame vs
-    // 125k at 500 — far lighter on the integrated GPUs that hit this fallback.
-    const minStars = 120;
-    const maxStars = 200;
-    const edgeThreshold = 10;
+        // ---- Sprite atlas ---------------------------------------------------
+        // One pre-rendered bitmap per (colour, depth band). Drawing a star is
+        // then a single drawImage of a cached bitmap — no gradient
+        // construction, no path, no fill, per star per frame.
+        const SPRITE_BANDS = 3;
+        let sprites = [];
 
-    function createStar() {
-        const speed = Math.random() * 0.5 + 0.1;
-        return {
-            x: Math.random() * canvas.width,
-            y: Math.random() * canvas.height,
-            radius: Math.random() * 3,
-            speed: speed,
-            alpha: Math.random(),
-            phase: Math.random() * 2 * Math.PI,
-            dx: (Math.random() - 0.5) * speed,
-            dy: (Math.random() - 0.5) * speed,
-            tiltFactor: Math.random() * 0.05 + 0.05,
-            trail: []
-        };
-    }
-
-    function removeOffScreenStars() {
-        for (let i = stars.length - 1; i >= 0; i--) {
-            const star = stars[i];
-            if (star.x < -edgeThreshold || star.x > canvas.width + edgeThreshold ||
-                star.y < -edgeThreshold || star.y > canvas.height + edgeThreshold) {
-                stars.splice(i, 1);
+        function buildSprites() {
+            sprites = [];
+            const colors = palette();
+            for (let c = 0; c < colors.length; c++) {
+                const row = [];
+                for (let b = 0; b < SPRITE_BANDS; b++) {
+                    const radius = 6 + b * 7;              // glow radius in px
+                    const size = radius * 2;
+                    const off = document.createElement('canvas');
+                    off.width = off.height = size;
+                    const octx = off.getContext('2d');
+                    const g = octx.createRadialGradient(radius, radius, 0, radius, radius, radius);
+                    const core = isLight ? 0.85 : 1;
+                    g.addColorStop(0,    'rgba(' + colors[c] + ',' + core + ')');
+                    g.addColorStop(0.18, 'rgba(' + colors[c] + ',' + (core * 0.55) + ')');
+                    g.addColorStop(0.45, 'rgba(' + colors[c] + ',' + (core * 0.14) + ')');
+                    g.addColorStop(1,    'rgba(' + colors[c] + ',0)');
+                    octx.fillStyle = g;
+                    octx.fillRect(0, 0, size, size);
+                    row.push(off);
+                }
+                sprites.push(row);
             }
         }
-    }
 
-    for (let i = 0; i < minStars; i++) {
-        stars.push(createStar());
-    }
-
-    let mouseX = canvas.width / 2;
-    let mouseY = canvas.height / 2;
-    const avoidanceRadius = 100;
-    let lastMouseMoveTime = Date.now();
-    const mouseInactiveThreshold = 3000;
-
-    canvas.addEventListener('mousemove', (e) => {
-        mouseX = e.clientX;
-        mouseY = e.clientY;
-        lastMouseMoveTime = Date.now();
-    });
-
-    let tiltX = 0;
-
-    window.addEventListener('deviceorientation', (e) => {
-        tiltX = e.gamma;
-    });
-
-    function deflectStar(star1, star2) {
-        const angle = Math.random() * 2 * Math.PI;
-        const speed = Math.random() * 0.5 + 0.1;
-        star1.dx = Math.cos(angle) * speed;
-        star1.dy = Math.sin(angle) * speed;
-        star2.dx = -Math.cos(angle) * speed;
-        star2.dy = -Math.sin(angle) * speed;
-    }
-
-    function applyAI(star) {
-        const now = Date.now();
-        const mouseInactive = now - lastMouseMoveTime > mouseInactiveThreshold;
-
-        if (!mouseInactive) {
-            const dx = star.x - mouseX;
-            const dy = star.y - mouseY;
-            const distance = Math.sqrt(dx * dx + dy * dy);
-
-            if (distance < avoidanceRadius) {
-                const angle = Math.atan2(dy, dx) + (Math.random() - 0.5) * Math.PI;
-                const speedFactor = (avoidanceRadius - distance) / avoidanceRadius;
-                star.dx = Math.cos(angle) * speedFactor * star.speed;
-                star.dy = Math.sin(angle) * speedFactor * star.speed;
-            } else {
-                star.dx += (Math.random() - 0.5) * 0.1;
-                star.dy += (Math.random() - 0.5) * 0.1;
-            }
-        } else {
-            star.dx += (Math.random() - 0.5) * 0.1;
-            star.dy += (Math.random() - 0.5) * 0.1;
+        // ---- Vignette --------------------------------------------------------
+        let vignette = null;
+        function buildVignette() {
+            const w = Math.max(2, Math.floor(cssW / 4));
+            const h = Math.max(2, Math.floor(cssH / 4));
+            const off = document.createElement('canvas');
+            off.width = w; off.height = h;
+            const octx = off.getContext('2d');
+            const g = octx.createRadialGradient(
+                w / 2, h / 2, Math.min(w, h) * 0.25,
+                w / 2, h / 2, Math.max(w, h) * 0.72
+            );
+            g.addColorStop(0, 'rgba(0,0,0,0)');
+            g.addColorStop(1, isLight ? 'rgba(120,120,130,0.18)' : 'rgba(0,0,0,0.55)');
+            octx.fillStyle = g;
+            octx.fillRect(0, 0, w, h);
+            vignette = off;
         }
 
-        star.x += star.dx;
-        star.y += star.dy;
+        // ---- Nebula ----------------------------------------------------------
+        // Drawn once at a tenth of the viewport size. Scaling that back up is
+        // what produces the soft, cloudy falloff — the browser's own bilinear
+        // filtering does the blurring, so no per-frame blur filter is needed
+        // and the cost is one drawImage.
+        let nebula = null;
+        function buildNebula() {
+            if (!quality.nebula) { nebula = null; return; }
+            const w = Math.max(8, Math.floor(cssW / 10));
+            const h = Math.max(8, Math.floor(cssH / 10));
+            const off = document.createElement('canvas');
+            off.width = w; off.height = h;
+            const octx = off.getContext('2d');
 
-        star.x += tiltX * star.tiltFactor;
+            // Kept deliberately faint. The site is monochrome; the nebula is
+            // here to give the field depth, not to become the subject. At
+            // these alphas it reads as "the black is not flat" rather than as
+            // a colour wash.
+            const clouds = isLight
+                ? [['120,140,200', 0.10], ['170,130,190', 0.08], ['130,160,180', 0.06]]
+                : [['58,84,165', 0.17], ['128,62,155', 0.13], ['38,120,148', 0.11], ['170,102,58', 0.07]];
 
-        if (star.x < edgeThreshold) star.dx += (edgeThreshold - star.x) / edgeThreshold * 0.05;
-        if (star.x > canvas.width - edgeThreshold) star.dx -= (star.x - (canvas.width - edgeThreshold)) / edgeThreshold * 0.05;
-        if (star.y < edgeThreshold) star.dy += (edgeThreshold - star.y) / edgeThreshold * 0.05;
-        if (star.y > canvas.height - edgeThreshold) star.dy -= (star.y - (canvas.height - edgeThreshold)) / edgeThreshold * 0.05;
+            octx.globalCompositeOperation = isLight ? 'source-over' : 'lighter';
+            for (let i = 0; i < clouds.length; i++) {
+                const cx = w * (0.15 + Math.random() * 0.7);
+                const cy = h * (0.15 + Math.random() * 0.7);
+                const r  = Math.max(w, h) * (0.25 + Math.random() * 0.35);
+                const g = octx.createRadialGradient(cx, cy, 0, cx, cy, r);
+                g.addColorStop(0, 'rgba(' + clouds[i][0] + ',' + clouds[i][1] + ')');
+                g.addColorStop(0.55, 'rgba(' + clouds[i][0] + ',' + (clouds[i][1] * 0.35) + ')');
+                g.addColorStop(1, 'rgba(' + clouds[i][0] + ',0)');
+                octx.fillStyle = g;
+                octx.fillRect(0, 0, w, h);
+            }
+            nebula = off;
+        }
 
-        if (star.x < 0) star.x = 0;
-        if (star.x > canvas.width) star.x = canvas.width;
-        if (star.y < 0) star.y = 0;
-        if (star.y > canvas.height) star.y = canvas.height;
+        // ---- Stars -----------------------------------------------------------
+        // Struct-of-arrays: one allocation per field, none per frame.
+        let count = 0;
+        let sx, sy, sz, svx, svy, sPhase, sTwinkle, sColor, sSize;
 
-        star.alpha = 0.5 + Math.cos(star.phase) * 0.5;
-        star.phase += star.speed * 0.05;
+        function allocStars(n) {
+            sx = new Float32Array(n); sy = new Float32Array(n); sz = new Float32Array(n);
+            svx = new Float32Array(n); svy = new Float32Array(n);
+            sPhase = new Float32Array(n); sTwinkle = new Float32Array(n);
+            sSize = new Float32Array(n); sColor = new Uint8Array(n);
+            count = n;
+            for (let i = 0; i < n; i++) seedStar(i, true);
+        }
 
-        if (star.trail.length > 10) star.trail.shift();
-        star.trail.push({ x: star.x, y: star.y, alpha: star.alpha });
-    }
+        function seedStar(i, anywhere) {
+            sx[i] = Math.random() * cssW;
+            sy[i] = anywhere ? Math.random() * cssH : -20;
+            // Cubed distribution biases the field towards distant stars, which
+            // is both how a real sky looks and cheaper to draw.
+            const z = Math.pow(Math.random(), 2.2);
+            sz[i] = z;
+            svx[i] = 0;
+            svy[i] = 0;
+            sPhase[i] = Math.random() * Math.PI * 2;
+            sTwinkle[i] = 0.4 + Math.random() * 1.5;
+            sSize[i] = 0.35 + z * 1.9;
+            // Mostly neutral, occasionally tinted.
+            const r = Math.random();
+            sColor[i] = r < 0.62 ? 0 : (r < 0.78 ? 1 : (r < 0.9 ? 2 : 3));
+        }
 
-    function handleCollisions() {
-        for (let i = 0; i < stars.length; i++) {
-            for (let j = i + 1; j < stars.length; j++) {
-                const star1 = stars[i];
-                const star2 = stars[j];
-                const dx = star1.x - star2.x;
-                const dy = star1.y - star2.y;
-                const distSq = dx * dx + dy * dy;
-                const minDist = star1.radius + star2.radius;
+        // ---- Flow field --------------------------------------------------------
+        // A coarse grid of angles, re-seeded on a slow interval and sampled
+        // bilinearly. Two sine calls per cell every few seconds replaces two
+        // per star per frame, and the result is smoother than per-star noise.
+        const FLOW = 10;
+        const flow = new Float32Array((FLOW + 1) * (FLOW + 1));
+        let flowSeed = Math.random() * 1000;
 
-                if (distSq < minDist * minDist) {
-                    deflectStar(star1, star2);
+        function reseedFlow(t) {
+            for (let gy = 0; gy <= FLOW; gy++) {
+                for (let gx = 0; gx <= FLOW; gx++) {
+                    const a =
+                        Math.sin(gx * 0.9 + t * 0.00013 + flowSeed) +
+                        Math.cos(gy * 0.7 - t * 0.00017 + flowSeed * 0.5);
+                    flow[gy * (FLOW + 1) + gx] = a * 1.6;
                 }
             }
         }
-    }
 
-    function draw() {
-        if (!fallbackEnabled) {
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-            requestAnimationFrame(draw);
-            return;
+        function flowAngle(x, y) {
+            const fx = (x / cssW) * FLOW;
+            const fy = (y / cssH) * FLOW;
+            let x0 = fx | 0, y0 = fy | 0;
+            if (x0 < 0) x0 = 0; else if (x0 > FLOW - 1) x0 = FLOW - 1;
+            if (y0 < 0) y0 = 0; else if (y0 > FLOW - 1) y0 = FLOW - 1;
+            const tx = fx - x0, ty = fy - y0;
+            const w = FLOW + 1;
+            const a00 = flow[y0 * w + x0],     a10 = flow[y0 * w + x0 + 1];
+            const a01 = flow[(y0 + 1) * w + x0], a11 = flow[(y0 + 1) * w + x0 + 1];
+            const top = a00 + (a10 - a00) * tx;
+            const bot = a01 + (a11 - a01) * tx;
+            return top + (bot - top) * ty;
         }
 
-        // Idle the loop while an overlay covers the screen (or when frozen) —
-        // keep the last painted frame so a blurred backdrop still has content.
-        if ((fallbackFrozen || window.__bgPausedForOverlay) && hasFallbackFrame) {
-            requestAnimationFrame(draw);
-            return;
+        // ---- Spatial hash for the constellation links ---------------------------
+        // Buckets are one link-radius wide, so a star only ever has to look at
+        // its own cell and the four already-visited neighbours. That makes the
+        // whole pass linear in the number of stars.
+        const LINK_DIST = 108;
+        let gridW = 0, gridH = 0, gridHeads = null, gridNext = null;
+
+        function buildGrid() {
+            gridW = Math.max(1, Math.ceil(cssW / LINK_DIST));
+            gridH = Math.max(1, Math.ceil(cssH / LINK_DIST));
+            gridHeads = new Int32Array(gridW * gridH);
+            gridNext = new Int32Array(count);
         }
 
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-        while (stars.length < minStars) {
-            stars.push(createStar());
+        // ---- Meteors -------------------------------------------------------------
+        const meteors = [];
+        function resetMeteor(m, now) {
+            m.active = false;
+            m.next = now + 3200 + Math.random() * 9000;
         }
-
-        while (stars.length > maxStars) {
-            stars.pop();
-        }
-
-        const len = stars.length;
-        for (let i = 0; i < len; i++) {
-            const star = stars[i];
-            applyAI(star);
-
-            ctx.beginPath();
-            ctx.arc(star.x, star.y, star.radius, 0, 6.2832, false);
-            ctx.fillStyle = `rgba(${starR}, ${starG}, ${starB}, ${star.alpha})`;
-            ctx.fill();
-
-            const tLen = star.trail.length;
-            for (let j = 0; j < tLen; j++) {
-                const t = star.trail[j];
-                const trailAlpha = t.alpha * (1 - j / tLen);
-                const trailRadius = star.radius * (1 - j / tLen);
-                ctx.beginPath();
-                ctx.arc(t.x, t.y, trailRadius, 0, 6.2832, false);
-                ctx.fillStyle = `rgba(${starR}, ${starG}, ${starB}, ${trailAlpha})`;
-                ctx.fill();
+        function buildMeteors() {
+            meteors.length = 0;
+            const now = clock();
+            for (let i = 0; i < quality.meteors; i++) {
+                const m = { active: false, next: 0, x: 0, y: 0, vx: 0, vy: 0, life: 0, max: 1, len: 0 };
+                resetMeteor(m, now + i * 2500);
+                meteors.push(m);
             }
         }
 
-        handleCollisions();
-        removeOffScreenStars();
-        hasFallbackFrame = true;
-        requestAnimationFrame(draw);
-    }
-
-    draw();
-
-
-    if (typeof anime !== 'undefined') {
-        fallbackOverlay = document.createElement('div');
-        fallbackOverlay.id = 'fallback-particles';
-        fallbackOverlay.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:0;overflow:hidden;';
-        fallbackOverlay.style.display = fallbackEnabled ? 'block' : 'none';
-        document.body.appendChild(fallbackOverlay);
-
-        const isLight = document.body.classList.contains('light-theme');
-        const dotColor = isLight ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.04)';
-
-        for (let i = 0; i < 30; i++) {
-            const dot = document.createElement('div');
-            const size = 2 + Math.random() * 4;
-            dot.style.cssText = `position:absolute;width:${size}px;height:${size}px;border-radius:50%;background:${dotColor};left:${Math.random()*100}%;top:${Math.random()*100}%;`;
-            fallbackOverlay.appendChild(dot);
+        function launchMeteor(m) {
+            const fromLeft = Math.random() < 0.5;
+            m.x = fromLeft ? -60 : cssW + 60;
+            m.y = Math.random() * cssH * 0.65;
+            const speed = 8 + Math.random() * 7;
+            const angle = (fromLeft ? 0.32 : Math.PI - 0.32) + (Math.random() - 0.5) * 0.22;
+            m.vx = Math.cos(angle) * speed;
+            m.vy = Math.sin(angle) * speed;
+            m.len = 120 + Math.random() * 190;
+            m.max = 900 + Math.random() * 500;
+            m.life = 0;
+            m.active = true;
         }
 
-        anime({
-            targets: '#fallback-particles div',
-            translateX: function() { return anime.random(-60, 60); },
-            translateY: function() { return anime.random(-60, 60); },
-            opacity: [
-                { value: function() { return 0.3 + Math.random() * 0.5; }, duration: 2000 },
-                { value: function() { return 0.05 + Math.random() * 0.2; }, duration: 2000 }
-            ],
-            scale: [
-                { value: function() { return 0.8 + Math.random() * 0.6; }, duration: 2500 },
-                { value: 1, duration: 2500 }
-            ],
-            easing: 'easeInOutSine',
-            duration: function() { return 4000 + Math.random() * 3000; },
-            delay: anime.stagger(100, { from: 'center' }),
-            loop: true,
-            direction: 'alternate'
+        // ---- Pointer / tilt parallax ---------------------------------------------
+        let pointerX = 0, pointerY = 0;     // -1 … 1, eased
+        let targetPX = 0, targetPY = 0;
+        let pointerLive = false;
+        let pointerAbsX = -9999, pointerAbsY = -9999;
+
+        window.addEventListener('mousemove', function (e) {
+            targetPX = (e.clientX / cssW) * 2 - 1;
+            targetPY = (e.clientY / cssH) * 2 - 1;
+            pointerAbsX = e.clientX;
+            pointerAbsY = e.clientY;
+            pointerLive = true;
+        }, { passive: true });
+
+        window.addEventListener('mouseout', function () { pointerLive = false; }, { passive: true });
+
+        window.addEventListener('deviceorientation', function (e) {
+            if (e.gamma == null || e.beta == null) return;
+            targetPX = Math.max(-1, Math.min(1, e.gamma / 35));
+            targetPY = Math.max(-1, Math.min(1, (e.beta - 45) / 40));
+        }, { passive: true });
+
+        // ---- Shockwave on section change ------------------------------------------
+        let shock = 0;
+        window.addEventListener('sectionChanged', function () { shock = 1; });
+
+        // ---- External controls ------------------------------------------------------
+        window.addEventListener('starfieldToggle', function (event) {
+            enabled = !!(event.detail && event.detail.enabled);
+            canvas.style.opacity = enabled ? '1' : '0';
+        });
+        window.addEventListener('starfieldFreeze', function (event) {
+            frozen = !!(event.detail && event.detail.frozen);
+        });
+        window.addEventListener('themeChanged', function (e) {
+            isLight = !!(e.detail && e.detail.light);
+            buildSprites();
+            buildVignette();
+            buildNebula();
         });
 
-        window.addEventListener('themeChanged', (e) => {
-            const newColor = (e.detail && e.detail.light) ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.04)';
-            fallbackOverlay.querySelectorAll('div').forEach(d => { d.style.background = newColor; });
+        let resizeTimer = null;
+        function scheduleResize() {
+            if (resizeTimer) clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(function () {
+                resizeTimer = null;
+                const prevW = cssW, prevH = cssH;
+                resize();
+                if (cssW !== prevW || cssH !== prevH) buildGrid();
+            }, 120);
+        }
+        window.addEventListener('resize', scheduleResize, { passive: true });
+        window.addEventListener('orientationchange', scheduleResize, { passive: true });
+
+        // A `resize` event fires for the window, not for the element. On
+        // mobile, the canvas box changes height when the URL bar collapses
+        // without the window ever "resizing", so observe the element too.
+        try {
+            if (typeof ResizeObserver === 'function') {
+                new ResizeObserver(scheduleResize).observe(canvas);
+            }
+        } catch (e) {}
+
+        // ---- Build ---------------------------------------------------------------------
+        function applyQuality() {
+            quality = TIERS[tier];
+            resize();
+            allocStars(quality.stars);
+            buildGrid();
+            buildMeteors();
+        }
+
+        measure();
+        buildSprites();
+        applyQuality();
+        reseedFlow(0);
+
+        // ---- Governor ------------------------------------------------------------------
+        // A rolling window of frame times, judged on its median so a single
+        // stutter (a GC pause, a section transition) cannot trigger a
+        // downgrade. Downgrades are quick; upgrades are slow and capped, so
+        // the scene cannot oscillate between tiers.
+        const FRAME_SAMPLES = 45;
+        const frameTimes = new Float32Array(FRAME_SAMPLES);
+        let frameIdx = 0, framesSeen = 0, lastAdjust = 0;
+        const sortScratch = new Float32Array(FRAME_SAMPLES);
+
+        function medianFrameTime() {
+            sortScratch.set(frameTimes);
+            const arr = Array.prototype.slice.call(sortScratch, 0, Math.min(framesSeen, FRAME_SAMPLES));
+            arr.sort(function (a, b) { return a - b; });
+            return arr[arr.length >> 1] || 16;
+        }
+
+        function governor(now) {
+            if (framesSeen < FRAME_SAMPLES) return;
+            if (now - lastAdjust < 2500) return;
+            const med = medianFrameTime();
+            if (med > 23 && tier < TIERS.length - 1) {
+                tier++; lastAdjust = now; framesSeen = 0; applyQuality();
+            } else if (med < 12 && tier > 0 && !reduceMotion) {
+                tier--; lastAdjust = now; framesSeen = 0; applyQuality();
+            }
+        }
+
+        // ---- Render loop ------------------------------------------------------------------
+        let lastTime = clock();
+        let flowTime = 0;
+        let painted = false;
+        let running = true;
+
+        function frame(now) {
+            if (!running) return;
+            requestAnimationFrame(frame);
+
+            const rawDt = now - lastTime;
+            lastTime = now;
+
+            // Tab was backgrounded, or the machine hitched badly: skip the
+            // step rather than teleporting every star across the screen.
+            const dt = Math.min(rawDt, 50) / 16.6667;
+
+            if (!enabled) {
+                if (painted) { ctx.clearRect(0, 0, cssW, cssH); painted = false; }
+                return;
+            }
+            if (document.hidden) return;
+
+            // While an overlay covers the screen, hold the last frame: it is
+            // still visible through the blurred backdrop, and there is no
+            // reason to keep paying for it.
+            const still = frozen || window.__bgPausedForOverlay || reduceMotion;
+            if (still && painted) {
+                frameTimes[frameIdx] = 16; frameIdx = (frameIdx + 1) % FRAME_SAMPLES;
+                return;
+            }
+
+            const t0 = clock();
+
+            pointerX += (targetPX - pointerX) * 0.045;
+            pointerY += (targetPY - pointerY) * 0.045;
+
+            if (now - flowTime > 2400) { flowTime = now; reseedFlow(now); }
+
+            ctx.clearRect(0, 0, cssW, cssH);
+
+            // ---- Nebula ----------------------------------------------------
+            if (nebula) {
+                const drift = now * 0.00002;
+                const ox = Math.sin(drift) * 26 - pointerX * 14;
+                const oy = Math.cos(drift * 0.8) * 20 - pointerY * 10;
+                ctx.globalCompositeOperation = isLight ? 'source-over' : 'lighter';
+                ctx.globalAlpha = 0.44 + Math.sin(now * 0.00011) * 0.10;
+                ctx.drawImage(nebula, ox - 40, oy - 40, cssW + 80, cssH + 80);
+                ctx.globalAlpha = 1;
+            }
+
+            // ---- Stars: integrate ------------------------------------------
+            const shockBoost = shock > 0.001 ? shock : 0;
+            if (shock > 0.001) shock *= Math.pow(0.9, dt);
+
+            const cx = cssW * 0.5, cy = cssH * 0.5;
+
+            for (let i = 0; i < count; i++) {
+                const z = sz[i];
+                const angle = flowAngle(sx[i], sy[i]);
+                const speed = (0.06 + z * 0.42) * dt;
+
+                svx[i] += Math.cos(angle) * speed * 0.06;
+                svy[i] += (Math.sin(angle) * speed * 0.06) + speed * 0.02;
+
+                // Section change: a brief outward push, strongest near the
+                // centre, which reads as the field being shoved by the
+                // transition rather than as a separate effect bolted on.
+                if (shockBoost) {
+                    const dx = sx[i] - cx, dy = sy[i] - cy;
+                    const d = Math.sqrt(dx * dx + dy * dy) || 1;
+                    const f = shockBoost * (1 - Math.min(1, d / (cssW * 0.6))) * 0.9 * dt;
+                    svx[i] += (dx / d) * f;
+                    svy[i] += (dy / d) * f;
+                }
+
+                // Pointer repulsion — near stars react more than far ones, so
+                // the cursor appears to part a volume rather than a sheet.
+                if (pointerLive) {
+                    const dx = sx[i] - pointerAbsX, dy = sy[i] - pointerAbsY;
+                    const d2 = dx * dx + dy * dy;
+                    if (d2 < 20000 && d2 > 0.5) {
+                        const d = Math.sqrt(d2);
+                        const f = (1 - d / 141) * (0.25 + z * 0.75) * 0.9 * dt;
+                        svx[i] += (dx / d) * f;
+                        svy[i] += (dy / d) * f;
+                    }
+                }
+
+                svx[i] *= Math.pow(0.93, dt);
+                svy[i] *= Math.pow(0.93, dt);
+
+                sx[i] += svx[i] + Math.cos(angle) * speed;
+                sy[i] += svy[i] + Math.sin(angle) * speed * 0.6 + speed * 0.35;
+
+                sPhase[i] += sTwinkle[i] * 0.014 * dt;
+
+                // Wrap with a margin so nothing pops in at the edge.
+                if (sy[i] > cssH + 30) { seedStar(i, false); sy[i] = -30; }
+                else if (sy[i] < -40) { sy[i] = cssH + 20; }
+                if (sx[i] > cssW + 40) sx[i] = -30;
+                else if (sx[i] < -40) sx[i] = cssW + 30;
+            }
+
+            // ---- Constellation links ---------------------------------------
+            if (quality.links) {
+                gridHeads.fill(-1);
+                for (let i = 0; i < count; i++) {
+                    if (sz[i] < 0.45) { gridNext[i] = -1; continue; }
+                    let gx = (sx[i] / LINK_DIST) | 0;
+                    let gy = (sy[i] / LINK_DIST) | 0;
+                    if (gx < 0) gx = 0; else if (gx >= gridW) gx = gridW - 1;
+                    if (gy < 0) gy = 0; else if (gy >= gridH) gy = gridH - 1;
+                    const cell = gy * gridW + gx;
+                    gridNext[i] = gridHeads[cell];
+                    gridHeads[cell] = i;
+                }
+
+                ctx.globalCompositeOperation = 'source-over';
+                ctx.lineWidth = 1;
+                const linkRGB = isLight ? '30,34,52' : '190,214,255';
+                const maxSq = LINK_DIST * LINK_DIST;
+
+                for (let gy = 0; gy < gridH; gy++) {
+                    for (let gx = 0; gx < gridW; gx++) {
+                        for (let a = gridHeads[gy * gridW + gx]; a !== -1; a = gridNext[a]) {
+                            // Own cell (further down the chain) plus the four
+                            // neighbours that have not been paired yet — every
+                            // pair is considered exactly once.
+                            for (let n = 0; n < 5; n++) {
+                                const nx = gx + (n === 0 ? 0 : n === 1 ? 1 : n === 2 ? -1 : n === 3 ? 0 : 1);
+                                const ny = gy + (n === 0 ? 0 : n === 1 ? 0 : 1);
+                                if (nx < 0 || nx >= gridW || ny >= gridH) continue;
+                                let b = (n === 0) ? gridNext[a] : gridHeads[ny * gridW + nx];
+                                for (; b !== -1; b = gridNext[b]) {
+                                    const dx = sx[a] - sx[b], dy = sy[a] - sy[b];
+                                    const d2 = dx * dx + dy * dy;
+                                    if (d2 > maxSq) continue;
+                                    const alpha = (1 - d2 / maxSq) * 0.16 *
+                                                  Math.min(sz[a], sz[b]);
+                                    if (alpha < 0.006) continue;
+                                    ctx.strokeStyle = 'rgba(' + linkRGB + ',' + alpha.toFixed(3) + ')';
+                                    ctx.beginPath();
+                                    ctx.moveTo(sx[a], sy[a]);
+                                    ctx.lineTo(sx[b], sy[b]);
+                                    ctx.stroke();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---- Stars: draw ------------------------------------------------
+            // Additive in the dark theme so overlapping glows bloom the way
+            // they do in the WebGL scene; plain compositing in the light theme,
+            // where "adding" light would erase the ink.
+            ctx.globalCompositeOperation = isLight ? 'source-over' : 'lighter';
+            const paraX = pointerX * 16, paraY = pointerY * 12;
+
+            for (let i = 0; i < count; i++) {
+                const z = sz[i];
+                const twinkle = 0.62 + Math.sin(sPhase[i]) * 0.38;
+                const alpha = (0.2 + z * 0.8) * twinkle;
+                if (alpha <= 0.02) continue;
+
+                const band = z < 0.34 ? 0 : (z < 0.7 ? 1 : 2);
+                const sprite = sprites[sColor[i]][band];
+                const size = sSize[i] * (7 + band * 5) * (0.75 + twinkle * 0.4);
+                const px = sx[i] + paraX * z;
+                const py = sy[i] + paraY * z;
+
+                ctx.globalAlpha = alpha;
+                ctx.drawImage(sprite, px - size * 0.5, py - size * 0.5, size, size);
+            }
+            ctx.globalAlpha = 1;
+
+            // ---- Meteors -----------------------------------------------------
+            for (let i = 0; i < meteors.length; i++) {
+                const m = meteors[i];
+                if (!m.active) {
+                    if (now >= m.next) launchMeteor(m);
+                    continue;
+                }
+                m.x += m.vx * dt;
+                m.y += m.vy * dt;
+                m.life += rawDt;
+
+                const p = m.life / m.max;
+                if (p >= 1 || m.x < -200 || m.x > cssW + 200 || m.y > cssH + 200) {
+                    resetMeteor(m, now);
+                    continue;
+                }
+
+                // Fade in over the first fifth, out over the last third.
+                const fade = p < 0.2 ? p / 0.2 : (p > 0.67 ? (1 - p) / 0.33 : 1);
+                const norm = Math.sqrt(m.vx * m.vx + m.vy * m.vy) || 1;
+                const tx = m.x - (m.vx / norm) * m.len;
+                const ty = m.y - (m.vy / norm) * m.len;
+                const g = ctx.createLinearGradient(m.x, m.y, tx, ty);
+                const rgb = isLight ? '40,44,70' : '255,255,255';
+                g.addColorStop(0, 'rgba(' + rgb + ',' + (0.9 * fade) + ')');
+                g.addColorStop(0.35, 'rgba(' + rgb + ',' + (0.28 * fade) + ')');
+                g.addColorStop(1, 'rgba(' + rgb + ',0)');
+                ctx.strokeStyle = g;
+                ctx.lineWidth = 1.7;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(m.x, m.y);
+                ctx.lineTo(tx, ty);
+                ctx.stroke();
+
+                ctx.globalAlpha = fade;
+                ctx.drawImage(sprites[0][2], m.x - 11, m.y - 11, 22, 22);
+                ctx.globalAlpha = 1;
+            }
+
+            // ---- Vignette ------------------------------------------------------
+            if (vignette) {
+                ctx.globalCompositeOperation = 'source-over';
+                ctx.drawImage(vignette, 0, 0, cssW, cssH);
+            }
+
+            ctx.globalCompositeOperation = 'source-over';
+            painted = true;
+
+            frameTimes[frameIdx] = clock() - t0;
+            frameIdx = (frameIdx + 1) % FRAME_SAMPLES;
+            if (framesSeen < FRAME_SAMPLES) framesSeen++;
+            governor(now);
+        }
+
+        // A backgrounded tab gets no rAF callbacks anyway; this just makes the
+        // resumption clean instead of arriving with a multi-second delta.
+        document.addEventListener('visibilitychange', function () {
+            if (!document.hidden) lastTime = clock();
         });
+
+        requestAnimationFrame(frame);
     }
+
+/* Which background renders.
+ *
+ * The old test was `!isWebGLAvailable() || isOldBrowser()`, where
+ * isOldBrowser() sniffed the user-agent string for MSIE/Trident/old Safari
+ * and declared four more regexes it never used. User-agent sniffing answers
+ * "what is this claiming to be", which is not the question — the question is
+ * "can this machine actually render the scene". A modern browser reporting a
+ * spoofed UA got needlessly downgraded; an ancient one lying about being
+ * Chrome got the heavy path and choked.
+ *
+ * So it asks the platform directly instead: can a WebGL context be created,
+ * does it survive a context-loss test, and is the renderer a real one rather
+ * than a software rasteriser. Software WebGL is technically "available" and
+ * is invariably slower than the 2D canvas that would have replaced it, which
+ * is precisely the case worth catching. */
+function preferCanvasFallback() {
+    // A context we cannot get is the easy case.
+    if (!isWebGLAvailable()) return true;
+
+    try {
+        const probe = document.createElement('canvas');
+        const gl = probe.getContext('webgl') || probe.getContext('experimental-webgl');
+        if (!gl) return true;
+
+        // SwiftShader / llvmpipe / "Software Rasterizer" mean the GPU is not
+        // involved; the 2D path is both faster and better looking there.
+        const info = gl.getExtension('WEBGL_debug_renderer_info');
+        if (info) {
+            const renderer = String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL) || '');
+            if (/swiftshader|llvmpipe|software|basic render|microsoft basic/i.test(renderer)) {
+                return true;
+            }
+        }
+
+        // A driver too limited for the point-sprite starfield.
+        if ((gl.getParameter(gl.MAX_TEXTURE_SIZE) || 0) < 2048) return true;
+
+        // Release the probe rather than leaving a second live context around.
+        const lose = gl.getExtension('WEBGL_lose_context');
+        if (lose) lose.loseContext();
+    } catch (e) {
+        return true;
+    }
+
+    return false;
 }
 
-function isOldBrowser() {
-    const userAgent = navigator.userAgent;
+    let fallbackStarted = false;
 
-    const oldBrowserRegex = /MSIE|Trident|Edge\/\d{1,2}\./; 
-            const oldSafariRegex = /Version\/[1-9]\.\d Safari\//; 
-            const oldFirefoxRegex = /Firefox\/[1-9][0-9]?\./; 
-            const oldChromeRegex = /Chrome\/[1-5]\d\./;
-            const oldOperaRegex = /Opera\/[1-9]\d\./;
-            const oldAndroidRegex = /Android [1-4]\./;
-            const oldiOSRegex = /CPU iPhone OS [1-9]_/;
-
-    return oldBrowserRegex.test(userAgent) || oldSafariRegex.test(userAgent);
-}
-
-    if (!isWebGLAvailable() || isOldBrowser()) {
-        console.log("WebGL is not supported or the browser is outdated. Switching to fallback animation.");
+    function startCanvasFallback(reason) {
+        if (fallbackStarted || window.__webglStarfieldActive) return;
+        fallbackStarted = true;
+        // A <canvas> can only ever hold one kind of context. Once this
+        // renderer has taken the 2D one, script.js must not try to attach a
+        // WebGL renderer to the same element — getContext('webgl') would come
+        // back null and three.js would throw. That matters most in exactly
+        // the case this branch exists for: software WebGL, where the
+        // capability probe says "yes" but the answer we want is "no".
+        window.__canvasFallbackActive = true;
         window.__fallbackCursorInUse = true;
         document.body.classList.add('fallback-cursor');
         document.querySelectorAll(".cursor-dot, .cursor-dot-outline").forEach(element => {
             element.remove();
         });
-         fallbackToCanvasAnimation();
+        fallbackToCanvasAnimation();
+        return reason;
+    }
 
+    // Watchdog for the case the capability check cannot see: WebGL works
+    // fine, but script.js — the module that owns the WebGL starfield — never
+    // ran. A failed chunk request, a blocked module script, or an exception
+    // inside three.js all end the same way, with a working canvas that
+    // nobody is drawing to. Four seconds is past the point where a healthy
+    // page would have claimed the canvas.
+    setTimeout(function () {
+        if (!window.__webglStarfieldActive) startCanvasFallback('watchdog');
+    }, 4000);
+
+    if (preferCanvasFallback()) {
+        startCanvasFallback('capability');
+
+        // The DOM particle burst that used to fire on every section change
+        // has been removed: the canvas renderer now does that itself as a
+        // shockwave through the actual starfield, which is both cheaper (no
+        // element churn, no second animation engine) and better integrated.
         if (typeof anime !== 'undefined') {
             const notice = document.createElement('div');
             notice.textContent = 'LITE MODE';
@@ -3938,30 +4759,6 @@ function isOldBrowser() {
                 .add({ targets: notice, opacity: [1, 0], easing: 'easeInExpo', duration: 400, delay: 2000,
                     complete: function() { notice.remove(); }
                 });
-
-            window.addEventListener('sectionChanged', () => {
-                const burst = document.createElement('div');
-                burst.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none;z-index:0;';
-                document.body.appendChild(burst);
-                const isLight = document.body.classList.contains('light-theme');
-                for (let i = 0; i < 12; i++) {
-                    const p = document.createElement('div');
-                    const s = 2 + Math.random() * 3;
-                    p.style.cssText = `position:absolute;width:${s}px;height:${s}px;border-radius:50%;background:${isLight ? 'rgba(0,0,0,0.15)' : 'rgba(255,255,255,0.15)'};`;
-                    burst.appendChild(p);
-                }
-                anime({
-                    targets: burst.children,
-                    translateX: function() { return anime.random(-120, 120); },
-                    translateY: function() { return anime.random(-120, 120); },
-                    scale: [1, 0],
-                    opacity: [1, 0],
-                    easing: 'easeOutExpo',
-                    duration: 800,
-                    delay: anime.stagger(30, { from: 'center' }),
-                    complete: function() { burst.remove(); }
-                });
-            });
         }
     }
     </script>
@@ -7129,23 +7926,132 @@ function isOldBrowser() {
     return fail('music: usage — music [play|pause|toggle|mute|unmute|status]');
   };
 
-  // ---- calc: safe-ish arithmetic expression evaluator ----
+  // ---- calc: arithmetic expression evaluator ----
+  //
+  // This used to hand the expression to `new Function('return (' + expr + ')')`
+  // behind a character whitelist. The whitelist did hold — with no letters
+  // beyond e/E and no quotes there is no way to reach an identifier — but
+  // building a function from user input has two costs worth avoiding. It
+  // requires `'unsafe-eval'` in the Content-Security-Policy, which would
+  // re-open dynamic code execution for the *entire page* just so a terminal
+  // toy can add two numbers; and `2^2^2^2^2` compiles to a tower of `**` that
+  // hangs the tab.
+  //
+  // A recursive-descent parser costs about fifty lines, evaluates the same
+  // grammar, cannot execute anything it was not written to execute, and lets
+  // the page ship a CSP with no eval permission at all.
+  function evalArithmetic(src) {
+    var i = 0;
+
+    function ws() { while (i < src.length && /\s/.test(src[i])) i++; }
+    function peek() { ws(); return src[i]; }
+    function eat(ch) { ws(); if (src[i] === ch) { i++; return true; } return false; }
+
+    // expression := term (('+' | '-') term)*
+    function expression() {
+      var left = term();
+      for (;;) {
+        if (eat('+')) left += term();
+        else if (eat('-')) left -= term();
+        else return left;
+      }
+    }
+
+    // term := unary (('*' | '/' | '%') unary)*
+    function term() {
+      var left = unary();
+      for (;;) {
+        if (eat('*')) left *= unary();
+        else if (eat('/')) {
+          var d = unary();
+          if (d === 0) throw new Error('division by zero');
+          left /= d;
+        } else if (eat('%')) {
+          var m = unary();
+          if (m === 0) throw new Error('division by zero');
+          left %= m;
+        } else return left;
+      }
+    }
+
+    // unary := ('+' | '-')* power
+    function unary() {
+      if (eat('-')) return -unary();
+      if (eat('+')) return unary();
+      return power();
+    }
+
+    // power := postfix ('^' unary)?   — right associative, as in maths
+    function power() {
+      var base = postfix();
+      if (eat('^')) {
+        var exp = unary();
+        // Guard the one operator that can burn seconds of CPU on a
+        // three-character input.
+        if (!isFinite(exp) || Math.abs(exp) > 1024) throw new Error('exponent out of range');
+        return Math.pow(base, exp);
+      }
+      return base;
+    }
+
+    // postfix := primary '!'*
+    function postfix() {
+      var value = primary();
+      while (eat('!')) {
+        if (value < 0 || value > 170 || Math.floor(value) !== value) {
+          throw new Error('factorial needs a whole number from 0 to 170');
+        }
+        var r = 1;
+        for (var k = 2; k <= value; k++) r *= k;
+        value = r;
+      }
+      return value;
+    }
+
+    // primary := number | '(' expression ')'
+    function primary() {
+      ws();
+      if (eat('(')) {
+        var inner = expression();
+        if (!eat(')')) throw new Error('missing closing parenthesis');
+        return inner;
+      }
+      var start = i;
+      // Digits, then at most one decimal point, then digits. Scanning
+      // `[\d.]*` instead would quietly swallow `5..2` as the number 5.
+      while (i < src.length && /\d/.test(src[i])) i++;
+      if (src[i] === '.') {
+        i++;
+        while (i < src.length && /\d/.test(src[i])) i++;
+      }
+      // Scientific notation: 1e3, 2.5E-4
+      if (i > start && (src[i] === 'e' || src[i] === 'E')) {
+        var save = i;
+        i++;
+        if (src[i] === '+' || src[i] === '-') i++;
+        if (/\d/.test(src[i] || '')) { while (i < src.length && /\d/.test(src[i])) i++; }
+        else i = save;
+      }
+      if (i === start) throw new Error('expected a number at position ' + (start + 1));
+      var n = parseFloat(src.slice(start, i));
+      if (isNaN(n)) throw new Error('not a number: ' + src.slice(start, i));
+      return n;
+    }
+
+    var value = expression();
+    ws();
+    if (i < src.length) throw new Error('unexpected "' + src[i] + '" at position ' + (i + 1));
+    return value;
+  }
+
   commands.calc = function (args) {
     if (!args.length) return fail('calc: usage — calc <expression>');
     var expr = args.join(' ');
-    if (!/^[\d\s+\-*/().,%^!eE]+$/.test(expr)) {
+    if (!/^[\d\s+\-*/().%^!eE]+$/.test(expr)) {
       return fail('calc: only digits and + - * / ( ) % ^ ! are allowed');
     }
     try {
-      // Convert ^ to ** and ! (factorial) into a function call.
-      var prepared = expr.replace(/\^/g, '**');
-      prepared = prepared.replace(/(\d+)!/g, function (_, n) {
-        var v = parseInt(n, 10), r = 1;
-        for (var i = 2; i <= v; i++) r *= i;
-        return String(r);
-      });
-      // Function constructor is gated by the regex above; nothing dynamic enters.
-      var result = (new Function('return (' + prepared + ');'))();
+      var result = evalArithmetic(expr);
       if (typeof result !== 'number' || !isFinite(result)) return fail('calc: invalid expression');
       return expr + ' = ' + result;
     } catch (e) {
