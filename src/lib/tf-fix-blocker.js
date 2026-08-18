@@ -76,13 +76,13 @@
     });
 
     var blockedCombos = {
-        123: { any: true },    // F12
-        73:  { ctrlShift: true },    // Ctrl+Shift+I
-        74:  { ctrlShift: true },    // Ctrl+Shift+J
-        67:  { ctrlShift: true },   // Ctrl+Shift+C
-        85:  { ctrl: true },         // Ctrl+U
-        83:  { ctrl: true },         // Ctrl+S
-        80:  { ctrl: true }          // Ctrl+P
+        123: { any: true },
+        73:  { ctrlShift: true },
+        74:  { ctrlShift: true },
+        67:  { ctrlShift: true },
+        85:  { ctrl: true },
+        83:  { ctrl: true },
+        80:  { ctrl: true }
     };
 
     function handleKeyBlock(e) {

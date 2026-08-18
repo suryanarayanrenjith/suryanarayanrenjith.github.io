@@ -82,11 +82,9 @@ const EMOJI_PATTERN = /[\u{1F300}-\u{1F9FF}\u{2600}-\u{27BF}\u{1F000}-\u{1F1FF}]
 const EMOJI_SPAM_PATTERN = /(?:[\u{1F300}-\u{1F9FF}\u{2600}-\u{27BF}]\s*){5,}/u;
 const EXCESSIVE_PUNCT_PATTERN = /[!?.,]{4,}|[!?]{3,}/;
 const LINK_ONLY_PATTERN = /^\s*(?:https?:\/\/|www\.)\S+\s*$/i;
-const SUSPICIOUS_TLD_PATTERN = /\.(?:xyz|top|club|buzz|cyou|cfd|online|site|icu|live|stream|shop|rest|work|click|loan|loans|gdn|bid|men|date|party|racing|trade|win|download|review)$/i;
 const COMMON_PLACEHOLDER_EMAIL_PATTERN = /^(?:test|admin|user|example|noreply|no-reply|info|mail|someone|anyone|example\d*|test\d+)@/i;
 const GREETING_ONLY_PATTERN = /^\s*(?:hi|hello|hey|yo|sup|greetings|howdy|hola)[!.,\s]*$/i;
 const SHOUTING_THRESHOLD = 0.6;
-const QUESTION_WORD_PATTERN = /\b(?:what|why|how|when|where|who|which|whose|whom|can|could|would|should|do|does|did|is|are|was|were|will|may|might)\b/i;
 const EMOTIONAL_KEYWORDS = {
     excited: /\b(?:amazing|awesome|incredible|fantastic|brilliant|love|adore|thrilled|excited|cannot wait|can't wait|absolutely|wonderful)\b/i,
     polite: /\b(?:please|thank(?:s|\s+you)|kindly|appreciate|grateful)\b/i,
@@ -430,11 +428,6 @@ function assessContactField(fieldName, value) {
     }
 }
 
-/**
- * TF.js is loaded with `defer`, so window.tf may not exist yet if the form is
- * submitted within the first moments of the page. Wait for it instead of
- * treating "not loaded yet" as a hard failure.
- */
 function whenTensorFlowReady(timeoutMs = 20000) {
     const ready = () => window.tf && typeof window.tf.loadLayersModel === "function";
     if (ready()) return Promise.resolve(window.tf);
@@ -453,8 +446,6 @@ let disposableModelPromise = null;
 async function loadDisposableModel() {
     if (disposableModel) return disposableModel;
     if (!disposableModelPromise) {
-        // Cache the in-flight load so concurrent checks share one fetch, and
-        // drop it again on failure so a later attempt can retry.
         disposableModelPromise = (async () => {
             const tf = await whenTensorFlowReady();
             disposableModel = await tf.loadLayersModel("https://model.surya-ops.workers.dev/model.json");
@@ -573,17 +564,11 @@ async function verifyEmailDisposable(email) {
                     result = { disposable: true, reason: "model" };
                 }
             } catch (error) {
-                // debounce.io already cleared this address above; the model is
-                // only a refinement on top of that verdict. If it cannot run —
-                // TF.js blocked, model host down, network blip — keep the
-                // verdict we have instead of rejecting a legitimate sender.
                 modelUnavailable = true;
             }
         }
     }
 
-    // Don't memoise a verdict reached without the model — a later submit
-    // should get another chance to consult it.
     if (result.reason !== "verification_unavailable" && !modelUnavailable) {
         disposableCheckCache.set(normalized, result);
     }
@@ -1448,7 +1433,6 @@ class Robot3D {
         const ballX = cx * RAY_RES;
         const ballY = cy * RAY_RES;
 
-        // Bright source flare — concentrated, soft, static
         const flare = octx.createRadialGradient(srcRX, srcRY, 0, srcRX, srcRY, rw * 1.05);
         const sMain = Math.min(1, 0.6 + intensity * 0.2);
         flare.addColorStop(0, `rgba(255,255,255,${sMain})`);
@@ -1459,7 +1443,6 @@ class Robot3D {
         octx.fillStyle = flare;
         octx.fillRect(0, 0, rw, rh);
 
-        // One broad sunlight cone — wide, soft, static
         const mainA = Math.atan2(ballY - srcRY, ballX - srcRX);
         octx.save();
         octx.globalCompositeOperation = "screen";
@@ -1483,7 +1466,6 @@ class Robot3D {
         octx.fillStyle = coneGrad;
         octx.fill();
 
-        // A few broad, irregular sub-shafts inside the cone for natural variation
         const shafts = [
             { spread: -0.30, width: 0.34, alpha: 0.42 },
             { spread: -0.10, width: 0.46, alpha: 0.55 },
@@ -1516,7 +1498,6 @@ class Robot3D {
         }
         octx.restore();
 
-        // Cut a soft ball silhouette so the radial blur projects a shadow cone behind it
         octx.globalCompositeOperation = "destination-out";
         const cutGrad = octx.createRadialGradient(ballX, ballY, ballR * 0.78, ballX, ballY, ballR * 1.22);
         cutGrad.addColorStop(0, "rgba(0,0,0,1)");
@@ -1529,7 +1510,6 @@ class Robot3D {
         octx.fill();
         octx.globalCompositeOperation = "source-over";
 
-        // Radial-blur scatter — projects rays from source outward
         rctx.clearRect(0, 0, rw, rh);
         rctx.globalCompositeOperation = "lighter";
         const NUM_PASSES = 46;
@@ -1549,14 +1529,12 @@ class Robot3D {
         }
         rctx.globalAlpha = 1;
 
-        // Composite onto main canvas
         ctx.save();
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = "high";
         ctx.drawImage(this.godRayAccum, 0, 0, rw, rh, 0, 0, W, H);
         ctx.restore();
 
-        // Subtle atmospheric halo above the ball where the beam approaches it
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
         const coronaX = cx + Math.sin(angleBase) * radius * 0.9;
@@ -1570,7 +1548,6 @@ class Robot3D {
         ctx.fillRect(0, 0, W, H);
         ctx.restore();
 
-        // Feather mask so canvas edges fade smoothly to transparent
         ctx.save();
         ctx.globalCompositeOperation = "destination-in";
         const featherCX = cx;

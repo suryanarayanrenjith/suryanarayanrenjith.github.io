@@ -2,7 +2,6 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <!-- Storage that cannot throw. Must run before anything that reads it. -->
     <script src="/lib/safe-storage.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
@@ -11,7 +10,6 @@
     <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon/favicon-16x16.png">
     <link rel="manifest" href="/assets/favicon/site.webmanifest">
     <link href="/vendor/fonts/jetbrains-mono.css" rel="stylesheet">
-    <!-- Seamless cross-page navigation: instant prefetch + cross-document view transitions -->
     <style>@view-transition{navigation:auto}@media (prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(root),::view-transition-new(root){animation:none!important}}</style>
     <script defer src="/lib/instant-nav.js"></script>
     <link rel="stylesheet" href="/lib/polish.css">
@@ -146,8 +144,6 @@
             -webkit-mask-image: radial-gradient(ellipse at center, rgba(0,0,0,0.7) 30%, transparent 80%);
         }
 
-        /* Minimal ambient field — just static corner brackets framing the panel.
-           All motion lives on the panel itself (scan line + emblem breathing). */
         .scan-field {
             position: fixed;
             inset: 0;
@@ -156,7 +152,6 @@
             overflow: hidden;
         }
 
-        /* Static corner brackets at the screen corners — the only background HUD. */
         .scan-bracket {
             position: absolute;
             width: 24px;
@@ -421,7 +416,6 @@
             .status-code       { font-size: 9px; }
         }
 
-        /* Landscape phones / very short screens — keep the panel readable */
         @media (max-height: 620px) {
             body { overflow-y: auto; place-items: start center; padding: 22px 0; }
             .panel { padding: 22px 26px 20px; }
@@ -449,7 +443,6 @@
 })();
 </script>
 
-<!-- Minimal ambient field — static corner brackets framing the panel. -->
 <div class="scan-field" aria-hidden="true">
     <span class="scan-bracket tl"></span>
     <span class="scan-bracket tr"></span>

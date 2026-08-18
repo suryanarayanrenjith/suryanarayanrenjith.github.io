@@ -2,16 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-    <!-- Storage that cannot throw. Must run before anything that reads it. -->
     <script src="/lib/safe-storage.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>404 - Page Not Found</title>
-  <!-- Seamless cross-page navigation: instant prefetch + cross-document view transitions -->
   <style>@view-transition{navigation:auto}@media (prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(root),::view-transition-new(root){animation:none!important}}</style>
   <script defer src="/lib/instant-nav.js"></script>
   <link rel="stylesheet" href="/lib/polish.css">
   <script src="/lib/blocker.js"></script>
-  <!-- Global site tag (gtag.js) - Google Analytics -->
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-0QSEZ9VSPZ"></script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -23,8 +20,6 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon/favicon-32x32.png" />
   <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon/favicon-16x16.png" />
   <link rel="manifest" href="/assets/favicon/site.webmanifest" />
-  <!-- Icons as inline SVG masks rather than a webfont — see scripts/icons.mjs.
-       Nothing to download, nothing to block, nothing to fall back to. -->
   <link href="/vendor/icons.css" rel="stylesheet" />
   <script defer src="/lib/icon-svg.js"></script>
   <link href="/vendor/fonts/jetbrains-mono-404.css" rel="stylesheet" />
@@ -89,7 +84,6 @@
       transition: background 0.35s ease, color 0.35s ease;
     }
 
-    /* ----- Background stack (z-indexed below the shell) ----- */
     .bg {
       position: fixed;
       inset: 0;
@@ -141,7 +135,6 @@
       background: radial-gradient(ellipse at center, transparent 55%, var(--s-bg) 110%);
     }
 
-    /* ----- Glass shell ----- */
     .shell {
       position: relative;
       z-index: 1;
@@ -172,7 +165,6 @@
         background: rgba(248, 248, 248, 0.78);
       }
     }
-    /* Sweeping highlight */
     .shell::before {
       content: '';
       position: absolute;
@@ -199,7 +191,6 @@
     .shell-corner.bl { bottom: 10px; left: 10px;  border-right: none; border-top: none; }
     .shell-corner.br { bottom: 10px; right: 10px; border-left: none; border-top: none; }
 
-    /* ----- Path display (top crumb) ----- */
     .path-display {
       display: inline-flex;
       align-items: center;
@@ -228,7 +219,6 @@
     }
     .path-display i { font-size: 0.78rem; opacity: 0.7; }
 
-    /* ----- Bottom telemetry footer — mirrors the path-display on top ----- */
     .shell-footer {
       display: flex;
       justify-content: space-between;
@@ -280,7 +270,6 @@
       .shell-footer { justify-content: center; }
     }
 
-    /* ----- Hero grid ----- */
     .hero {
       display: grid;
       grid-template-columns: 1fr;
@@ -294,7 +283,6 @@
       text-align: center;
     }
 
-    /* ----- Glitch 404 ----- */
     .glitch-wrap { display: flex; justify-content: center; position: relative; }
     .glitch {
       position: relative;
@@ -340,7 +328,6 @@
       75%      { clip-path: inset(70% 0 15% 0); transform: translate(-2px, -1px); }
     }
 
-    /* ----- Message + highlight ----- */
     .message {
       margin: 0;
       font-size: clamp(1.5rem, 4vw, 2.6rem);
@@ -391,7 +378,6 @@
       text-shadow: 0 0 8px var(--s-glow);
     }
 
-    /* ----- CTA buttons — same language as src/index.html .center-button ----- */
     .ctas {
       display: flex;
       flex-wrap: wrap;
@@ -439,7 +425,6 @@
     .btn.primary:hover { transform: translateY(-2px); box-shadow: 0 12px 36px rgba(255,255,255,0.18); }
     body.light-theme .btn.primary:hover { box-shadow: 0 12px 36px rgba(0,0,0,0.12); }
 
-    /* ----- Simple SR-404 robot ----- */
     .figure-wrap {
       position: relative;
       border: 1px solid var(--s-border);
@@ -462,7 +447,6 @@
         radial-gradient(circle at var(--mouse-x) var(--mouse-y), rgba(0,0,0,0.055), transparent 34%),
         linear-gradient(180deg, rgba(0,0,0,0.035), rgba(0,0,0,0.01));
     }
-    /* Subtle halftone dot grid filling the figure-wrap — echoes the bg dots */
     .figure-wrap::before {
       content: '';
       position: absolute;
@@ -474,7 +458,6 @@
       opacity: 0.6;
       pointer-events: none;
     }
-    /* Faint sweep line that crosses just below the bot — adds life without overlap */
     .figure-wrap::after {
       content: '';
       position: absolute;
@@ -486,7 +469,6 @@
       opacity: 0.5;
       pointer-events: none;
     }
-    /* HUD corner brackets inside the figure-wrap */
     .figure-corner {
       position: absolute;
       width: 12px; height: 12px;
@@ -590,8 +572,6 @@
     body.light-theme [data-bot-state="engaged"]  .robot { filter: drop-shadow(0 14px 28px rgba(0,0,0,0.22)) brightness(0.94); }
     body.light-theme [data-bot-state="startled"] .robot { filter: drop-shadow(0 14px 32px rgba(0,0,0,0.28)) brightness(0.88); }
 
-    /* Click flash — applied to the core for ~360 ms. Uses filter so it
-       composes with the JS-set transform without clobbering it. */
     .bot-core.is-flashing { animation: botFlash 360ms ease-out; }
     @keyframes botFlash {
       0%   { filter: brightness(1); }
@@ -599,7 +579,6 @@
       100% { filter: brightness(1); }
     }
 
-    /* ----- Responsive ----- */
     @media (min-width: 900px) {
       .hero { grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); }
       .text-stack { text-align: left; align-items: flex-start; }
@@ -658,7 +637,6 @@
 })();
 </script>
 
-<!-- Background stack -->
 <div class="bg" aria-hidden="true">
   <canvas id="halftoneCanvas"></canvas>
   <canvas id="particleCanvas"></canvas>
@@ -666,7 +644,6 @@
   <div class="vignette"></div>
 </div>
 
-<!-- Main shell -->
 <main class="shell">
   <span class="shell-corner tl" aria-hidden="true"></span>
   <span class="shell-corner tr" aria-hidden="true"></span>
@@ -701,13 +678,11 @@
     </div>
 
     <div class="figure-wrap" id="figure-wrap" data-bot-state="booting">
-      <!-- HUD corner brackets -->
       <span class="figure-corner tl" aria-hidden="true"></span>
       <span class="figure-corner tr" aria-hidden="true"></span>
       <span class="figure-corner bl" aria-hidden="true"></span>
       <span class="figure-corner br" aria-hidden="true"></span>
 
-      <!-- HUD status chip — text + LED swap per bot state -->
       <div class="bot-status" id="botStatus" aria-hidden="true">
         <span class="bot-status-led" aria-hidden="true"></span>
         <span class="bot-status-text">BOOTING&hellip;</span>
@@ -716,7 +691,6 @@
       <svg class="robot" id="robot" viewBox="0 0 320 340" xmlns="http://www.w3.org/2000/svg"
            role="img" aria-label="SR-404 robot, floating quietly">
         <defs>
-          <!-- Soft outer glow on strokes -->
           <filter id="botGlow" x="-20%" y="-20%" width="140%" height="140%">
             <feGaussianBlur stdDeviation="1.4" result="b1"/>
             <feMerge>
@@ -724,7 +698,6 @@
               <feMergeNode in="SourceGraphic"/>
             </feMerge>
           </filter>
-          <!-- LED bloom for pupils + antenna orb -->
           <filter id="ledGlow" x="-50%" y="-50%" width="200%" height="200%">
             <feGaussianBlur stdDeviation="2"   result="b1"/>
             <feGaussianBlur stdDeviation="4.5" result="b2"/>
@@ -736,9 +709,7 @@
           </filter>
         </defs>
 
-        <!-- ====== Core: everything tracks the cursor via JS transform ====== -->
         <g class="bot-core" id="bot-core">
-          <!-- Antenna: line + glowing orb + a single sonar ring -->
           <g class="bot-antenna">
             <line x1="160" y1="76" x2="160" y2="28"
                   stroke="currentColor" stroke-width="2.4" stroke-linecap="round"
@@ -752,12 +723,10 @@
             </circle>
           </g>
 
-          <!-- Head: single clean outline -->
           <circle cx="160" cy="190" r="118"
                   fill="none" stroke="currentColor" stroke-width="2.5"
                   filter="url(#botGlow)"/>
 
-          <!-- ====== Eye pupils — symmetric soft dots that track the cursor ====== -->
           <g class="bot-eye" id="leftEye">
             <circle class="bot-pupil" cx="135" cy="180" r="6"
                     fill="currentColor" filter="url(#ledGlow)">
@@ -773,7 +742,6 @@
             </circle>
           </g>
 
-          <!-- Mouth: simple capsule -->
           <g class="bot-mouth">
             <rect x="146" y="232" width="28" height="6" rx="3"
                   fill="none" stroke="currentColor" stroke-width="1.8"
@@ -805,8 +773,6 @@
     initUptime();
   });
 
-  /* Footer uptime — ticks once per second, format T+ MM:SS.
-     Padded to a fixed width so neighboring text doesn't reflow. */
   function initUptime() {
     const el = document.getElementById('uptime');
     if (!el) return;
@@ -838,15 +804,6 @@
     });
   }
 
-  /* SR-404 behavior — state machine + spring physics.
-     States: booting → idle → tracking → engaged → startled (back to prev)
-       booting   first ~1.4s on load — eyes/reactor fade in.
-       idle      no mouse for 3 s — head drifts to center, eyes saccade.
-       tracking  cursor active anywhere on the page.
-       engaged   cursor over the figure-wrap — pupils dilate, brighter glow.
-       startled  user clicked — bot snaps to look at the click, flashes.
-     Spring physics replaces the old constant-rate lerp so head movement has
-     real momentum (velocity + damping → slight overshoot + settle). */
   function initRobotTracking() {
     const core      = document.getElementById('bot-core');
     const leftEye   = document.getElementById('leftEye');
@@ -856,16 +813,14 @@
     const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
     if (!core) return;
 
-    // ----- Spring physics state -----
-    let tRotX = 0, tRotY = 0;   // target rotation (deg)
-    let cRotX = 0, cRotY = 0;   // current rotation
-    let vRotX = 0, vRotY = 0;   // angular velocity
-    let cEyeX = 0, cEyeY = 0;   // current eye offset (px)
-    let tEyeX = 0, tEyeY = 0;   // target eye offset
-    let saccX = 0, saccY = 0;   // additive saccade offset
-    let cPup  = 1, tPup = 1;    // pupil scale current / target
+    let tRotX = 0, tRotY = 0;
+    let cRotX = 0, cRotY = 0;
+    let vRotX = 0, vRotY = 0;
+    let cEyeX = 0, cEyeY = 0;
+    let tEyeX = 0, tEyeY = 0;
+    let saccX = 0, saccY = 0;
+    let cPup  = 1, tPup = 1;
 
-    // ----- State machine -----
     let state = 'booting';
     let lastMouseAt = 0;
     let onWrap = false;
@@ -885,22 +840,18 @@
       state = next;
       if (figureWrap) figureWrap.setAttribute('data-bot-state', next);
       if (statusText) statusText.textContent = LABELS[next] || next.toUpperCase();
-      // Pupil targets per state — sells "alertness".
       tPup = next === 'engaged' ? 1.25 : next === 'startled' ? 0.65 : 1;
     }
 
     function normalState() { return onWrap ? 'engaged' : 'tracking'; }
 
-    // ----- Mouse tracking -----
     document.addEventListener('mousemove', (e) => {
       const cx = window.innerWidth / 2;
       const cy = window.innerHeight / 2;
       const dx = Math.max(-1, Math.min(1, (e.clientX - cx) / cx));
       const dy = Math.max(-1, Math.min(1, (e.clientY - cy) / cy));
-      // Subtler head rotation — was 24/18, felt like gyrating
       tRotY = dx * 14;
       tRotX = -dy * 10;
-      // Eye offset stays small so pupils don't drift outside the sockets
       tEyeX = dx * 4;
       tEyeY = dy * 3;
       lastMouseAt = performance.now();
@@ -918,24 +869,20 @@
       if (state === 'engaged') setState('tracking');
     });
 
-    // ----- Click reaction — bot looks at the click, then flashes -----
     document.addEventListener('click', (e) => {
-      // Skip clicks on real interactive elements so the buttons still feel ours.
       if (e.target.closest('a, button, input, textarea, label')) return;
       const cx = window.innerWidth / 2;
       const cy = window.innerHeight / 2;
       const dx = Math.max(-1, Math.min(1, (e.clientX - cx) / cx));
       const dy = Math.max(-1, Math.min(1, (e.clientY - cy) / cy));
-      // Snap-look — a touch more than tracking but still calm.
       tRotY = dx * 20;
       tRotX = -dy * 14;
       tEyeX = dx * 5;
       tEyeY = dy * 4;
-      vRotX += 0.7;  // give the spring a kick so we get a real settle wobble
+      vRotX += 0.7;
       vRotY += 0.7;
       setState('startled');
       core.classList.remove('is-flashing');
-      // Force reflow so the keyframe re-runs on rapid clicks
       void core.offsetWidth;
       core.classList.add('is-flashing');
       setTimeout(() => core.classList.remove('is-flashing'), 380);
@@ -944,19 +891,15 @@
       }, 700);
     });
 
-    // ----- Boot complete handoff -----
     setTimeout(() => {
       if (state === 'booting') setState('idle');
     }, 1300);
 
-    // ----- Reduced-motion: just lock the visuals and exit. -----
     if (motionQuery.matches) {
       setState('idle');
       return;
     }
 
-    // ----- Idle saccades — small random eye flicks every 2-4 s.
-    // Range capped to ~6px so pupils stay inside their sockets. ---
     function maybeSaccade(now) {
       if (state !== 'idle') return;
       if (now >= saccadeUntil) { saccX = 0; saccY = 0; }
@@ -967,9 +910,6 @@
       nextSaccadeAt = saccadeUntil + 1800 + Math.random() * 2400;
     }
 
-    // ----- Main loop -----
-    // Spring constants tuned for an "alive but settled" feel:
-    //  - lower stiffness + higher damping = smoother settle, no jittery overshoot
     const STIFF = 0.075;
     const DAMP  = 0.84;
     const EYE_LERP = 0.18;
@@ -978,35 +918,28 @@
     function tick() {
       const now = performance.now();
 
-      // Idle handoff after 3 s of mouse silence
       if ((state === 'tracking' || state === 'engaged') && now - lastMouseAt > 3000) {
         setState('idle');
       }
 
-      // Idle drift — head back to neutral, eyes settle (saccades override).
       if (state === 'idle') {
         tRotX *= 0.94; tRotY *= 0.94;
         tEyeX *= 0.92; tEyeY *= 0.92;
         maybeSaccade(now);
       }
 
-      // Spring physics on head rotation
       vRotX = (vRotX + (tRotX - cRotX) * STIFF) * DAMP;
       vRotY = (vRotY + (tRotY - cRotY) * STIFF) * DAMP;
       cRotX += vRotX;
       cRotY += vRotY;
 
-      // Eye offset (simple critically-damped lerp, additive saccade)
       cEyeX += ((tEyeX + saccX) - cEyeX) * EYE_LERP;
       cEyeY += ((tEyeY + saccY) - cEyeY) * EYE_LERP;
 
-      // Pupil dilation
       cPup += (tPup - cPup) * PUP_LERP;
 
       if (leftEye)  leftEye.style.transform  = `translate(${cEyeX.toFixed(2)}px, ${cEyeY.toFixed(2)}px)`;
       if (rightEye) rightEye.style.transform = `translate(${cEyeX.toFixed(2)}px, ${cEyeY.toFixed(2)}px)`;
-      // Larger perspective (1400px vs 900) reads as a more distant camera —
-      // identical rotation angles look subtler, less "gyrating".
       core.style.transform = `perspective(1400px) rotateY(${cRotY.toFixed(2)}deg) rotateX(${cRotX.toFixed(2)}deg)`;
       if (figureWrap) figureWrap.style.setProperty('--pupil-scale', cPup.toFixed(3));
 
@@ -1019,7 +952,6 @@
     return document.body.classList.contains('light-theme') ? '0,0,0' : '255,255,255';
   }
 
-  /* Background halftone */
   function initHalftoneCanvas() {
     const canvas = document.getElementById('halftoneCanvas');
     if (!canvas) return;
@@ -1067,7 +999,6 @@
     draw();
   }
 
-  /* Floating particles + connection web */
   function initParticleSystem() {
     const canvas = document.getElementById('particleCanvas');
     if (!canvas) return;

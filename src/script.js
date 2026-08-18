@@ -86,10 +86,6 @@ document.addEventListener("DOMContentLoaded", () => {
         return document.body.classList.contains('experimental-hyper-mode');
     }
 
-    function isMotionFxEnabled() {
-        return document.body.classList.contains('experimental-motion-fx');
-    }
-
     function getSectionTitleTargets(content) {
         if (!content) return [];
 
@@ -408,11 +404,6 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
 
-    /**
-     * Animates the currently-mounted #content subtree in via GSAP timelines.
-     * Called by gsapTransitionIn / gsapFadeIn after new section HTML is injected.
-     * Public API: invoked from index.html inline scripts after fetchSection().
-     */
     window.animateContentIn = function() {
         const content = document.getElementById('content');
         if (!content) return;
@@ -425,10 +416,6 @@ document.addEventListener("DOMContentLoaded", () => {
         const buttons = Array.from(content.querySelectorAll('.center-button, button, a[class]:not(.link-card)')).filter(canAnimateText);
         const listItems = Array.from(content.querySelectorAll('li:not(.link-card)')).filter(canAnimateText);
         const linkCards = Array.from(content.querySelectorAll('.link-card'));
-        // `[data-sr-icon]` marks an icon that /lib/icon-svg.js promoted from
-        // an <i> to an <svg>. Those are glyphs, not illustrations — animating
-        // them with the scale-and-fade the photos get would be wrong, and
-        // before hydration they were <i> elements this selector never saw.
         const visuals = Array.from(content.querySelectorAll('img, svg:not([data-sr-icon])'));
         const dividers = Array.from(content.querySelectorAll('hr, .divider'));
 
@@ -556,7 +543,6 @@ document.addEventListener("DOMContentLoaded", () => {
                 });
             }
 
-
             linkCards.forEach(card => {
                 if (card.dataset.animeHover) return;
                 card.dataset.animeHover = 'true';
@@ -591,20 +577,6 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     };
 
-    /**
-     * Directional exit transition for #content — a layered GSAP timeline that
-     * decouples blur, translate, rotate, scale and opacity into distinct stages
-     * so the motion reads as a composed "push-off" rather than a flat tween.
-     *
-     * CRITICAL: we always clearProps on the inline transform at the end. The
-     * next step in the pipeline often injects a skeleton into #content, and
-     * because body is display:flex (centered), a left-over scale/rotate would
-     * cause the skeleton container to collapse to an unexpected width.
-     *
-     * @param {HTMLElement} content - the container being transitioned out
-     * @param {'up'|'down'|'left'|'right'} direction - travel direction
-     * @returns {Promise<void>} resolves once the tween completes or interrupts
-     */
     window.gsapTransitionOut = function(content, direction) {
         return new Promise(resolve => {
             const hyper = isHyperModeEnabled();
@@ -623,7 +595,6 @@ document.addEventListener("DOMContentLoaded", () => {
             gsap.killTweensOf(content);
 
             if (hyper) {
-                // Chunky stepped exit for hyper mode — one stage, stepped ease.
                 gsap.to(content, {
                     opacity: 0,
                     scale: 0.62,
@@ -642,10 +613,6 @@ document.addEventListener("DOMContentLoaded", () => {
                 return;
             }
 
-            // Normal mode: two-stage timeline.
-            //  S1 — small pre-compress (scale 1 → 0.985, mild blur) signals
-            //       that motion is imminent (100ms)
-            //  S2 — main push: translate + rotate + scale + fade + deep blur
             const tl = gsap.timeline({
                 defaults: { force3D: true, overwrite: 'auto' },
                 onComplete: finish,
@@ -673,15 +640,6 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     };
 
-    /**
-     * Directional entrance transition for #content. Uses a three-stage
-     * timeline so position, scale and blur settle on slightly different
-     * curves — feels less rigid than a single tween. Also kicks off
-     * animateContentIn() so the inner subtree animates alongside.
-     *
-     * @param {HTMLElement} content
-     * @param {'up'|'down'|'left'|'right'} direction
-     */
     window.gsapTransitionIn = function(content, direction) {
         const hyper = isHyperModeEnabled();
         const isVertical = direction === 'up' || direction === 'down';
@@ -729,7 +687,6 @@ document.addEventListener("DOMContentLoaded", () => {
             onInterrupt: cleanup
         });
 
-        // S1: translate + rotate settle fastest (snap into place)
         tl.to(content, {
             y: 0,
             x: 0,
@@ -740,14 +697,12 @@ document.addEventListener("DOMContentLoaded", () => {
             ease: 'expo.out'
         }, 0);
 
-        // S2: scale eases out slightly slower for a breathing feel
         tl.to(content, {
             scale: 1,
             duration: 0.72,
             ease: 'expo.out'
         }, 0.02);
 
-        // S3: blur clears last, so the content sharpens after it lands
         tl.to(content, {
             filter: 'blur(0px)',
             duration: 0.55,
@@ -755,13 +710,6 @@ document.addEventListener("DOMContentLoaded", () => {
         }, 0.14);
     };
 
-    /**
-     * Quick non-directional fade-out used when swapping cached sections or
-     * swapping skeleton → real content on the slow-fetch path.
-     * @param {HTMLElement} content
-     * @param {string} [directionHint] - optional direction hint (unused)
-     * @returns {Promise<void>}
-     */
     window.gsapFadeSwap = function(content, directionHint) {
         return new Promise(resolve => {
             const hyper = isHyperModeEnabled();
@@ -769,8 +717,6 @@ document.addEventListener("DOMContentLoaded", () => {
             const finish = () => {
                 if (finished) return;
                 finished = true;
-                // Same width-collapse defense as gsapTransitionOut: clear
-                // transforms before innerHTML swap.
                 gsap.set(content, {
                     clearProps: 'transform,rotationX,rotationY,rotationZ,rotate,scale,scaleX,scaleY,x,y,filter'
                 });
@@ -792,11 +738,6 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     };
 
-    /**
-     * Quick non-directional fade-in counterpart to gsapFadeSwap. Also runs
-     * the inner-element animation via animateContentIn().
-     * @param {HTMLElement} content
-     */
     window.gsapFadeIn = function(content) {
         const hyper = isHyperModeEnabled();
 
@@ -869,10 +810,6 @@ document.addEventListener("DOMContentLoaded", () => {
         );
     }
 
-    /**
-     * Plays the header + menu-bar entrance animation. Called on initial
-     * page load and when returning from the matrix overlay.
-     */
     window.gsapHeaderEntrance = function() {
         const header = document.querySelector('header');
         const menuBar = document.querySelector('.menu-bar');
@@ -972,21 +909,8 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
-    // `__canvasFallbackActive` is set by the inline renderer in index.html
-    // when it has already taken the canvas's 2D context — which it does for
-    // software-rendered WebGL, where a context exists but is slower than the
-    // 2D path. Attaching a WebGL renderer to that same canvas cannot work: a
-    // canvas holds one context type for its lifetime, so getContext('webgl')
-    // would return null and three.js would throw on a page that is otherwise
-    // rendering perfectly well.
     if (isWebGLAvailable() && !window.__canvasFallbackActive) {
     const canvas = document.getElementById('animationCanvas');
-    // Claims the canvas. The inline watchdog in index.html waits for this
-    // flag and starts the 2D renderer instead if it never appears — which is
-    // what happens when this module chunk fails to load or three.js throws
-    // during setup. Without it, a WebGL-capable browser whose script bundle
-    // never arrived would show no background at all, because the fallback's
-    // own capability check would (correctly) say WebGL was available.
     window.__webglStarfieldActive = true;
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 4500);
@@ -1030,11 +954,26 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     const SHELL_PROFILES = {
-        near: { depthZ: 700,  countShare: 0.25, baseSize: 2.0, twinkleAmp: 1.4, hyperBoost: 1.0, haltonOffset: 113, bright: 0.78 },
-        main: { depthZ: 1300, countShare: 0.55, baseSize: 3.6, twinkleAmp: 2.4, hyperBoost: 1.8, haltonOffset: 0,   bright: 1.00 },
-        far:  { depthZ: 2400, countShare: 0.20, baseSize: 1.6, twinkleAmp: 0.6, hyperBoost: 0.8, haltonOffset: 947, bright: 0.62 },
-        hero: { depthZ: 1900, countShare: 0,    baseSize: 13,  twinkleAmp: 0,   hyperBoost: 4.0, haltonOffset: 73,  bright: 1.00, fixedCount: 60 }
+        near: { depthZ: 700,  countShare: 0.25, baseSize: 2.4, twinkleAmp: 0.30, sizeSpread: 0.9, tint: 0.75, flare: false, hyperBoost: 1.0, haltonOffset: 113, bright: 0.80, rate: 2.6 },
+        main: { depthZ: 1300, countShare: 0.55, baseSize: 4.2, twinkleAmp: 0.26, sizeSpread: 1.1, tint: 0.85, flare: false, hyperBoost: 1.8, haltonOffset: 0,   bright: 1.00, rate: 1.9 },
+        far:  { depthZ: 2400, countShare: 0.20, baseSize: 2.0, twinkleAmp: 0.18, sizeSpread: 0.7, tint: 0.55, flare: false, hyperBoost: 0.8, haltonOffset: 947, bright: 0.66, rate: 1.3 },
+        hero: { depthZ: 1900, countShare: 0,    baseSize: 15,  twinkleAmp: 0.14, sizeSpread: 0.6, tint: 1.00, flare: true,  hyperBoost: 4.0, haltonOffset: 73,  bright: 1.00, rate: 0.8, fixedCount: 60 }
     };
+
+    const STAR_TINTS = [
+        [1.00, 1.00, 1.00],
+        [0.78, 0.86, 1.00],
+        [1.00, 0.90, 0.78],
+        [0.86, 0.90, 1.00]
+    ];
+
+    function pickTint() {
+        const r = Math.random();
+        if (r < 0.62) return STAR_TINTS[0];
+        if (r < 0.78) return STAR_TINTS[1];
+        if (r < 0.90) return STAR_TINTS[2];
+        return STAR_TINTS[3];
+    }
 
     function computeShellCounts() {
         const total = Math.floor(window.innerWidth * window.innerHeight * starDensity);
@@ -1049,10 +988,11 @@ document.addEventListener("DOMContentLoaded", () => {
     function fillShellVertices(shell) {
         const v = shell.vertices;
         const s = shell.speeds;
+        const profile = shell.profile;
         const bx = shell.bounds.x;
         const by = shell.bounds.y;
         const bz = shell.bounds.z;
-        const baseOffset = Math.floor(Math.random() * 4096) + shell.profile.haltonOffset;
+        const baseOffset = Math.floor(Math.random() * 4096) + profile.haltonOffset;
         for (let n = 0; n < shell.count; n++) {
             const i = n * 3;
             const idx = n + 1 + baseOffset;
@@ -1066,42 +1006,210 @@ document.addEventListener("DOMContentLoaded", () => {
             v[i + 1] = (h3 - 0.5 + jy) * by * 2;
             v[i + 2] = (h5 - 0.5 + jz) * bz * 2;
             s[n] = Math.random() * 0.1 + 0.02;
+
+            if (shell.sizes) {
+                const scale = 1 + (Math.pow(Math.random(), 2.4) * 2.1 - 0.28) * profile.sizeSpread;
+                shell.sizes[n] = profile.baseSize * Math.max(0.35, scale);
+                shell.phases[n] = Math.random() * Math.PI * 2;
+                shell.rates[n] = profile.rate * (0.45 + Math.random() * 1.5);
+                shell.alphas[n] = 0.72 + Math.random() * 0.28;
+                const tint = pickTint();
+                shell.tints[i]     = tint[0];
+                shell.tints[i + 1] = tint[1];
+                shell.tints[i + 2] = tint[2];
+            }
         }
-        shell.geometry.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+
+        const attrs = shell.geometry.attributes;
+        if (attrs.position && attrs.position.array === v) {
+            attrs.position.needsUpdate = true;
+            if (shell.sizes) {
+                attrs.aSize.needsUpdate = true;
+                attrs.aPhase.needsUpdate = true;
+                attrs.aRate.needsUpdate = true;
+                attrs.aAlpha.needsUpdate = true;
+                attrs.aTint.needsUpdate = true;
+            }
+            return;
+        }
+
+        shell.geometry.setAttribute('position', new THREE.BufferAttribute(v, 3));
+        if (shell.sizes) {
+            shell.geometry.setAttribute('aSize', new THREE.BufferAttribute(shell.sizes, 1));
+            shell.geometry.setAttribute('aPhase', new THREE.BufferAttribute(shell.phases, 1));
+            shell.geometry.setAttribute('aRate', new THREE.BufferAttribute(shell.rates, 1));
+            shell.geometry.setAttribute('aAlpha', new THREE.BufferAttribute(shell.alphas, 1));
+            shell.geometry.setAttribute('aTint', new THREE.BufferAttribute(shell.tints, 3));
+        }
     }
 
-    /**
-     * Shared point sprite for every star shell.
-     *
-     * A THREE.PointsMaterial with no `map` rasterises each point as a flat,
-     * hard-edged square. At the sizes the small shells use that reads as a
-     * speck and passes unnoticed, but the `hero` shell draws at size 13 —
-     * those came out as unmistakable white boxes floating in the starfield.
-     *
-     * One 64px radial-falloff texture, shared by all four materials, makes
-     * every point a round star with a soft halo instead. The material's
-     * `color` still multiplies it, so the light-theme switch to dark points
-     * over NormalBlending keeps working untouched.
-     */
-    const STAR_SPRITE = (function () {
-        const size = 64;
+    function makeStarTexture(withFlare) {
+        const size = 128;
         const c = document.createElement('canvas');
         c.width = c.height = size;
         const g = c.getContext('2d');
         const r = size / 2;
+        g.globalCompositeOperation = 'lighter';
+
+        if (withFlare) {
+            const spike = (angle, length, width, alpha) => {
+                g.save();
+                g.translate(r, r);
+                g.rotate(angle);
+                const grad = g.createLinearGradient(-length, 0, length, 0);
+                grad.addColorStop(0.00, 'rgba(255,255,255,0)');
+                grad.addColorStop(0.50, 'rgba(255,255,255,' + alpha + ')');
+                grad.addColorStop(1.00, 'rgba(255,255,255,0)');
+                g.fillStyle = grad;
+                g.fillRect(-length, -width / 2, length * 2, width);
+                g.restore();
+            };
+            spike(0, r * 0.94, 2.6, 0.42);
+            spike(Math.PI / 2, r * 0.94, 2.6, 0.42);
+            spike(Math.PI / 4, r * 0.5, 1.7, 0.16);
+            spike(-Math.PI / 4, r * 0.5, 1.7, 0.16);
+        }
+
         const grad = g.createRadialGradient(r, r, 0, r, r, r);
-        // Solid core out to ~40% of the radius, then a quick falloff — a disc
-        // with a glow, not a blur.
         grad.addColorStop(0.00, 'rgba(255,255,255,1)');
-        grad.addColorStop(0.40, 'rgba(255,255,255,0.95)');
-        grad.addColorStop(0.62, 'rgba(255,255,255,0.34)');
+        grad.addColorStop(0.14, 'rgba(255,255,255,0.94)');
+        grad.addColorStop(0.32, 'rgba(255,255,255,0.38)');
+        grad.addColorStop(0.60, 'rgba(255,255,255,0.09)');
         grad.addColorStop(1.00, 'rgba(255,255,255,0)');
         g.fillStyle = grad;
         g.fillRect(0, 0, size, size);
+
         const tex = new THREE.CanvasTexture(c);
         tex.needsUpdate = true;
         return tex;
-    })();
+    }
+
+    const STAR_SPRITE = makeStarTexture(false);
+    const HERO_SPRITE = makeStarTexture(true);
+
+    const STAR_VERT = [
+        'attribute float aSize;',
+        'attribute float aPhase;',
+        'attribute float aRate;',
+        'attribute float aAlpha;',
+        'attribute vec3 aTint;',
+        'uniform float uTime;',
+        'uniform float uScale;',
+        'uniform float uSizeScale;',
+        'uniform float uOpacity;',
+        'uniform float uTwinkle;',
+        'uniform float uTintMix;',
+        'uniform vec3 uBase;',
+        'varying float vAlpha;',
+        'varying vec3 vColor;',
+        'void main() {',
+        '  vec4 mv = modelViewMatrix * vec4(position, 1.0);',
+        '  float wave = sin(uTime * aRate + aPhase);',
+        '  float depth = max(-mv.z, 1.0);',
+        '  float size = aSize * uSizeScale * (1.0 + uTwinkle * wave) * (uScale / depth);',
+        '  gl_PointSize = clamp(size, 0.75, 96.0);',
+        '  vAlpha = clamp(uOpacity * aAlpha * (0.74 + 0.26 * wave), 0.0, 1.0);',
+        '  vColor = uBase * mix(vec3(1.0), aTint, uTintMix);',
+        '  gl_Position = projectionMatrix * mv;',
+        '}'
+    ].join('\n');
+
+    const STAR_FRAG = [
+        'uniform sampler2D uMap;',
+        'varying float vAlpha;',
+        'varying vec3 vColor;',
+        'void main() {',
+        '  vec4 tex = texture2D(uMap, gl_PointCoord);',
+        '  float a = tex.a * vAlpha;',
+        '  if (a < 0.004) discard;',
+        '  gl_FragColor = vec4(vColor, a);',
+        '}'
+    ].join('\n');
+
+    function starShaderCompiles() {
+        let gl = null;
+        try {
+            gl = renderer.getContext();
+            if (!gl) return false;
+            const prologue = 'precision highp float;\n' +
+                'uniform mat4 modelViewMatrix;\n' +
+                'uniform mat4 projectionMatrix;\n' +
+                'attribute vec3 position;\n';
+            const build = (type, src) => {
+                const sh = gl.createShader(type);
+                if (!sh) return null;
+                gl.shaderSource(sh, src);
+                gl.compileShader(sh);
+                if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+                    gl.deleteShader(sh);
+                    return null;
+                }
+                return sh;
+            };
+            const vs = build(gl.VERTEX_SHADER, prologue + STAR_VERT);
+            const fs = build(gl.FRAGMENT_SHADER, 'precision highp float;\n' + STAR_FRAG);
+            if (!vs || !fs) {
+                if (vs) gl.deleteShader(vs);
+                if (fs) gl.deleteShader(fs);
+                return false;
+            }
+            const prog = gl.createProgram();
+            gl.attachShader(prog, vs);
+            gl.attachShader(prog, fs);
+            gl.linkProgram(prog);
+            const ok = !!gl.getProgramParameter(prog, gl.LINK_STATUS);
+            gl.deleteProgram(prog);
+            gl.deleteShader(vs);
+            gl.deleteShader(fs);
+            return ok;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    const useStarShader = starShaderCompiles();
+
+    const _bufferSize = new THREE.Vector2();
+    function currentPointScale() {
+        try {
+            renderer.getDrawingBufferSize(_bufferSize);
+            if (_bufferSize.y > 0) return _bufferSize.y * 0.5;
+        } catch (e) {}
+        return (window.innerHeight || 800) * 0.5;
+    }
+
+    function makeStarMaterial(profile) {
+        if (!useStarShader) {
+            return new THREE.PointsMaterial({
+                color: 0xffffff,
+                map: profile.flare ? HERO_SPRITE : STAR_SPRITE,
+                size: profile.baseSize,
+                transparent: true,
+                opacity: 0.95 * profile.bright,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false,
+                sizeAttenuation: true
+            });
+        }
+        return new THREE.ShaderMaterial({
+            uniforms: {
+                uMap: { value: profile.flare ? HERO_SPRITE : STAR_SPRITE },
+                uTime: { value: 0 },
+                uScale: { value: currentPointScale() },
+                uSizeScale: { value: 1 },
+                uOpacity: { value: 0.95 * profile.bright },
+                uTwinkle: { value: profile.twinkleAmp },
+                uTintMix: { value: profile.tint },
+                uBase: { value: new THREE.Color(0xffffff) }
+            },
+            vertexShader: STAR_VERT,
+            fragmentShader: STAR_FRAG,
+            transparent: true,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            depthTest: true
+        });
+    }
 
     function createStarShell(name) {
         const profile = SHELL_PROFILES[name];
@@ -1117,21 +1225,19 @@ document.addEventListener("DOMContentLoaded", () => {
             vertices: new Float32Array(count * 3),
             speeds: new Float32Array(count)
         };
+        if (useStarShader) {
+            shell.sizes  = new Float32Array(count);
+            shell.phases = new Float32Array(count);
+            shell.rates  = new Float32Array(count);
+            shell.alphas = new Float32Array(count);
+            shell.tints  = new Float32Array(count * 3);
+        }
 
         fillShellVertices(shell);
 
-        shell.material = new THREE.PointsMaterial({
-            color: 0xffffff,
-            map: STAR_SPRITE,
-            size: profile.baseSize,
-            transparent: true,
-            opacity: 0.95 * profile.bright,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false,
-            sizeAttenuation: true
-        });
-
+        shell.material = makeStarMaterial(profile);
         shell.points = new THREE.Points(shell.geometry, shell.material);
+        shell.points.frustumCulled = false;
         scene.add(shell.points);
         return shell;
     }
@@ -1141,9 +1247,17 @@ document.addEventListener("DOMContentLoaded", () => {
         const newCount = counts[shell.name];
         shell.bounds = computeShellBounds(shell.profile.depthZ);
         if (newCount !== shell.count) {
+            shell.geometry.dispose();
             shell.count = newCount;
             shell.vertices = new Float32Array(newCount * 3);
             shell.speeds = new Float32Array(newCount);
+            if (useStarShader) {
+                shell.sizes  = new Float32Array(newCount);
+                shell.phases = new Float32Array(newCount);
+                shell.rates  = new Float32Array(newCount);
+                shell.alphas = new Float32Array(newCount);
+                shell.tints  = new Float32Array(newCount * 3);
+            }
         }
         fillShellVertices(shell);
     }
@@ -1155,7 +1269,248 @@ document.addEventListener("DOMContentLoaded", () => {
     const fieldShells = [nearShell, mainShell, farShell];
     const allShells   = [nearShell, mainShell, farShell, heroShell];
 
+    function setShellUniform(shell, key, value) {
+        if (!useStarShader) return;
+        const u = shell.material.uniforms[key];
+        if (u) u.value = value;
+    }
+
     camera.position.z = 1000;
+
+    function makeNebulaTexture() {
+        const w = 256, h = 256;
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        const g = c.getContext('2d');
+        g.globalCompositeOperation = 'lighter';
+        const clouds = [
+            ['58,84,165', 0.17], ['128,62,155', 0.13],
+            ['38,120,148', 0.11], ['170,102,58', 0.07],
+            ['70,96,180', 0.10]
+        ];
+        for (let i = 0; i < clouds.length; i++) {
+            const cx = w * Math.random();
+            const cy = h * Math.random();
+            const r = Math.max(w, h) * (0.22 + Math.random() * 0.34);
+            for (let ox = -1; ox <= 1; ox++) {
+                for (let oy = -1; oy <= 1; oy++) {
+                    const px = cx + ox * w;
+                    const py = cy + oy * h;
+                    if (px + r < 0 || px - r > w || py + r < 0 || py - r > h) continue;
+                    const grad = g.createRadialGradient(px, py, 0, px, py, r);
+                    grad.addColorStop(0.00, 'rgba(' + clouds[i][0] + ',' + clouds[i][1] + ')');
+                    grad.addColorStop(0.50, 'rgba(' + clouds[i][0] + ',' + (clouds[i][1] * 0.34) + ')');
+                    grad.addColorStop(1.00, 'rgba(' + clouds[i][0] + ',0)');
+                    g.fillStyle = grad;
+                    g.fillRect(0, 0, w, h);
+                }
+            }
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.needsUpdate = true;
+        return tex;
+    }
+
+    const NEBULA_LAYERS = [
+        { depth: 3000, repeat: 1.0, opacity: 0.34, drift: 0.0000075, spin: 0.000004 },
+        { depth: 2400, repeat: 1.7, opacity: 0.19, drift: -0.0000135, spin: -0.0000075 }
+    ];
+
+    const nebulaGroup = new THREE.Group();
+    const nebulaPlanes = [];
+    (function buildNebula() {
+        const base = makeNebulaTexture();
+        const tanV = Math.tan(THREE.MathUtils.degToRad(FOV_DEG / 2));
+        for (let i = 0; i < NEBULA_LAYERS.length; i++) {
+            const layer = NEBULA_LAYERS[i];
+            const tex = i === 0 ? base : base.clone();
+            tex.needsUpdate = true;
+            tex.repeat.set(layer.repeat, layer.repeat);
+            const height = 2 * layer.depth * tanV * 1.45;
+            const geo = new THREE.PlaneGeometry(height * 2.4, height);
+            const mat = new THREE.MeshBasicMaterial({
+                map: tex,
+                transparent: true,
+                opacity: layer.opacity,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false,
+                depthTest: false,
+                side: THREE.FrontSide
+            });
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.position.z = -layer.depth;
+            mesh.renderOrder = -10 + i;
+            mesh.frustumCulled = false;
+            nebulaGroup.add(mesh);
+            nebulaPlanes.push({ mesh, mat, tex, layer });
+        }
+        camera.add(nebulaGroup);
+    })();
+
+    function updateNebula(time) {
+        for (let i = 0; i < nebulaPlanes.length; i++) {
+            const n = nebulaPlanes[i];
+            n.tex.offset.x = time * n.layer.drift + camera.position.x * 0.000018 * (i + 1);
+            n.tex.offset.y = time * n.layer.drift * 0.6 - camera.position.y * 0.000014 * (i + 1);
+            n.mesh.rotation.z = Math.sin(time * n.layer.spin) * 0.05;
+        }
+    }
+
+    const METEOR_COUNT = 3;
+    const METEOR_TRAIL = 26;
+    const METEOR_DEPTH = 1100;
+    const meteorTotal = METEOR_COUNT * METEOR_TRAIL;
+    const meteorGeometry = new THREE.BufferGeometry();
+    const meteorPositions = new Float32Array(meteorTotal * 3);
+    const meteorSizes = new Float32Array(meteorTotal);
+    const meteorPhases = new Float32Array(meteorTotal);
+    const meteorRates = new Float32Array(meteorTotal);
+    const meteorAlphas = new Float32Array(meteorTotal);
+    const meteorTints = new Float32Array(meteorTotal * 3);
+    const meteors = [];
+    let meteorBounds = { x: 1200, y: 800 };
+
+    function updateMeteorBounds() {
+        const tanV = Math.tan(THREE.MathUtils.degToRad(FOV_DEG / 2));
+        const aspect = Math.max(0.4, window.innerWidth / Math.max(1, window.innerHeight));
+        meteorBounds.y = METEOR_DEPTH * tanV;
+        meteorBounds.x = meteorBounds.y * aspect;
+    }
+
+    function scheduleMeteor(m, now) {
+        m.active = false;
+        m.next = now + 5 + Math.random() * 16;
+    }
+
+    function launchMeteor(m) {
+        const fromLeft = Math.random() < 0.5;
+        m.x = fromLeft ? -meteorBounds.x * 1.25 : meteorBounds.x * 1.25;
+        m.y = (Math.random() * 1.1 - 0.15) * meteorBounds.y;
+        const speed = (meteorBounds.x * 2.35) / (0.9 + Math.random() * 0.7);
+        const angle = (fromLeft ? -0.34 : Math.PI + 0.34) + (Math.random() - 0.5) * 0.24;
+        m.vx = Math.cos(angle) * speed;
+        m.vy = Math.sin(angle) * speed;
+        m.spacing = (meteorBounds.x * 0.012) + Math.random() * (meteorBounds.x * 0.010);
+        m.head = 5.5 + Math.random() * 3.5;
+        m.life = 0;
+        m.max = 1.5 + Math.random() * 0.9;
+        m.active = true;
+    }
+
+    (function initMeteors() {
+        updateMeteorBounds();
+        const now = 0;
+        for (let i = 0; i < METEOR_COUNT; i++) {
+            const m = {
+                base: i * METEOR_TRAIL,
+                active: false, next: 0,
+                x: 0, y: 0, vx: 0, vy: 0,
+                spacing: 6, head: 3, life: 0, max: 1
+            };
+            scheduleMeteor(m, now + i * 4);
+            meteors.push(m);
+        }
+        for (let i = 0; i < meteorTotal; i++) {
+            const t = (i % METEOR_TRAIL) / (METEOR_TRAIL - 1);
+            meteorSizes[i] = 1;
+            meteorPhases[i] = Math.PI / 2;
+            meteorRates[i] = 0;
+            meteorAlphas[i] = 0;
+            meteorTints[i * 3]     = 1.0;
+            meteorTints[i * 3 + 1] = 0.97 - t * 0.05;
+            meteorTints[i * 3 + 2] = 0.92 - t * 0.10;
+            meteorPositions[i * 3 + 2] = -METEOR_DEPTH;
+        }
+        meteorGeometry.setAttribute('position', new THREE.BufferAttribute(meteorPositions, 3));
+        meteorGeometry.setAttribute('aSize', new THREE.BufferAttribute(meteorSizes, 1));
+        meteorGeometry.setAttribute('aPhase', new THREE.BufferAttribute(meteorPhases, 1));
+        meteorGeometry.setAttribute('aRate', new THREE.BufferAttribute(meteorRates, 1));
+        meteorGeometry.setAttribute('aAlpha', new THREE.BufferAttribute(meteorAlphas, 1));
+        meteorGeometry.setAttribute('aTint', new THREE.BufferAttribute(meteorTints, 3));
+    })();
+
+    const meteorMaterial = useStarShader
+        ? new THREE.ShaderMaterial({
+            uniforms: {
+                uMap: { value: HERO_SPRITE },
+                uTime: { value: 0 },
+                uScale: { value: currentPointScale() },
+                uSizeScale: { value: 1 },
+                uOpacity: { value: 1 },
+                uTwinkle: { value: 0 },
+                uTintMix: { value: 1 },
+                uBase: { value: new THREE.Color(0xffffff) }
+            },
+            vertexShader: STAR_VERT,
+            fragmentShader: STAR_FRAG,
+            transparent: true,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            depthTest: false
+        })
+        : null;
+
+    const meteorPoints = meteorMaterial ? new THREE.Points(meteorGeometry, meteorMaterial) : null;
+    if (meteorPoints) {
+        meteorPoints.frustumCulled = false;
+        meteorPoints.renderOrder = 5;
+        camera.add(meteorPoints);
+    }
+
+    function updateMeteors(dt, elapsed) {
+        if (!meteorPoints) return;
+        let touched = false;
+        for (let i = 0; i < meteors.length; i++) {
+            const m = meteors[i];
+            const base = m.base;
+
+            if (!m.active) {
+                if (elapsed >= m.next) {
+                    launchMeteor(m);
+                } else {
+                    continue;
+                }
+            }
+
+            m.x += m.vx * dt;
+            m.y += m.vy * dt;
+            m.life += dt;
+
+            const past = m.life / m.max;
+            const outside = Math.abs(m.x) > meteorBounds.x * 1.6 ||
+                            Math.abs(m.y) > meteorBounds.y * 1.8;
+            if (past >= 1 || outside) {
+                for (let k = 0; k < METEOR_TRAIL; k++) meteorAlphas[base + k] = 0;
+                scheduleMeteor(m, elapsed);
+                touched = true;
+                continue;
+            }
+
+            const fade = past < 0.2 ? past / 0.2 : (past > 0.67 ? (1 - past) / 0.33 : 1);
+            const norm = Math.hypot(m.vx, m.vy) || 1;
+            const ux = m.vx / norm;
+            const uy = m.vy / norm;
+
+            for (let k = 0; k < METEOR_TRAIL; k++) {
+                const idx = base + k;
+                const t = k / (METEOR_TRAIL - 1);
+                meteorPositions[idx * 3]     = m.x - ux * m.spacing * k;
+                meteorPositions[idx * 3 + 1] = m.y - uy * m.spacing * k;
+                meteorPositions[idx * 3 + 2] = -METEOR_DEPTH;
+                const taper = Math.pow(1 - t, 2.6);
+                meteorSizes[idx] = m.head * (0.28 + taper * 0.72);
+                meteorAlphas[idx] = fade * taper;
+            }
+            touched = true;
+        }
+        if (touched) {
+            meteorGeometry.attributes.position.needsUpdate = true;
+            meteorGeometry.attributes.aSize.needsUpdate = true;
+            meteorGeometry.attributes.aAlpha.needsUpdate = true;
+        }
+    }
 
     window.addEventListener('starfieldFreeze', (event) => {
         starfieldFrozen = !!(event.detail && event.detail.frozen);
@@ -1170,22 +1525,55 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
-    window.addEventListener('themeChanged', (e) => {
-        const light = !!(e.detail && e.detail.light);
+    let themeIsLight = document.body.classList.contains('light-theme');
+
+    function applyTheme(light) {
+        themeIsLight = light;
         for (const shell of allShells) {
             const darkColor = shell.name === 'hero' ? 0x1a1a1a : 0x222222;
-            shell.material.color.setHex(light ? darkColor : 0xffffff);
             shell.material.blending = light ? THREE.NormalBlending : THREE.AdditiveBlending;
+            if (useStarShader) {
+                shell.material.uniforms.uBase.value.setHex(light ? darkColor : 0xffffff);
+                shell.material.uniforms.uTintMix.value = light
+                    ? shell.profile.tint * 0.25
+                    : shell.profile.tint;
+            } else {
+                shell.material.color.setHex(light ? darkColor : 0xffffff);
+            }
             shell.material.needsUpdate = true;
         }
+
+        if (meteorMaterial) {
+            meteorMaterial.uniforms.uBase.value.setHex(light ? 0x1a1a1a : 0xffffff);
+            meteorMaterial.blending = light ? THREE.NormalBlending : THREE.AdditiveBlending;
+            meteorMaterial.needsUpdate = true;
+        }
+
+        for (const n of nebulaPlanes) {
+            n.mat.blending = light ? THREE.NormalBlending : THREE.AdditiveBlending;
+            n.mat.opacity = light ? n.layer.opacity * 0.36 : n.layer.opacity;
+            n.mat.needsUpdate = true;
+        }
+
         pointLight.color.setHex(light ? 0x222222 : 0xffffff);
+    }
+
+    window.addEventListener('themeChanged', (e) => {
+        applyTheme(!!(e.detail && e.detail.light));
     });
+
+    if (themeIsLight) applyTheme(true);
 
     let resizeTimeout = null;
     window.addEventListener('resize', () => {
         renderer.setSize(window.innerWidth, window.innerHeight);
         camera.aspect = window.innerWidth / window.innerHeight;
         camera.updateProjectionMatrix();
+
+        const scale = currentPointScale();
+        for (const shell of allShells) setShellUniform(shell, 'uScale', scale);
+        if (meteorMaterial) meteorMaterial.uniforms.uScale.value = scale;
+        updateMeteorBounds();
 
         if (resizeTimeout) clearTimeout(resizeTimeout);
         resizeTimeout = setTimeout(() => {
@@ -1216,17 +1604,6 @@ document.addEventListener("DOMContentLoaded", () => {
         requestAnimationFrame(decay);
     }
 
-    // ── Camera input control ──────────────────────────────────────────
-    // Desktops: cursor parallax (mousemove).
-    // Phones / tablets: device-orientation parallax (gyroscope). The mouse
-    // path is intentionally NOT attached on touch devices so finger drags
-    // don't fight the gyro reading.
-    //
-    // iOS 13+ requires DeviceOrientationEvent.requestPermission() to be
-    // called from a user gesture (Apple privacy rule). Android Chrome /
-    // Firefox / Samsung Internet have no permission step. On any device
-    // without a gyro the listener simply never fires and the camera stays
-    // centered — graceful fallback.
     function isTouchDevice() {
         return (
             ('ontouchstart' in window) ||
@@ -1243,8 +1620,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     function setupGyroControl() {
-        // How many degrees of phone tilt map to the full ±1 range.
-        // 22° is comfortable for phones held one-handed.
         const TILT_RANGE_DEG = 22;
         let baseBeta = null;
         let baseGamma = null;
@@ -1266,13 +1641,10 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         function handleOrientation(event) {
-            const beta = event.beta;    // front-back tilt, deg
-            const gamma = event.gamma;  // left-right tilt, deg
+            const beta = event.beta;
+            const gamma = event.gamma;
             if (beta === null || gamma === null) return;
 
-            // First reading establishes the user's natural holding posture
-            // as the neutral / "centered" point — feels much better than
-            // forcing them to hold the phone perfectly flat.
             if (baseBeta === null) {
                 baseBeta = beta;
                 baseGamma = gamma;
@@ -1304,9 +1676,6 @@ document.addEventListener("DOMContentLoaded", () => {
                     break;
             }
 
-            // Normalise to [-1, 1]. The Y axis is inverted so tilting the
-            // top of the phone TOWARD the user makes the camera look UP,
-            // matching the existing mouse-Y semantics.
             const nx = Math.max(-1, Math.min(1, dx / TILT_RANGE_DEG));
             const ny = Math.max(-1, Math.min(1, -dy / TILT_RANGE_DEG));
 
@@ -1317,33 +1686,26 @@ document.addEventListener("DOMContentLoaded", () => {
         function attach() {
             if (attached) return;
             attached = true;
-            // 'deviceorientation' is the broad-compat event; iOS / Android both fire it.
             window.addEventListener('deviceorientation', handleOrientation, true);
         }
 
         function requestAndAttach() {
             const Cls = window.DeviceOrientationEvent;
             if (Cls && typeof Cls.requestPermission === 'function') {
-                // iOS 13+ — must be called from a user-gesture handler.
                 Cls.requestPermission()
                     .then((state) => { if (state === 'granted') attach(); })
-                    .catch(() => { /* user denied or API failed — silent fallback */ });
+                    .catch(() => {  });
             } else {
-                // Android, desktops with sensors, older iOS — no prompt.
                 attach();
             }
         }
 
-        // If the DeviceOrientationEvent API isn't here at all (very old
-        // browsers / locked-down WebViews), skip wiring entirely.
         if (typeof window.DeviceOrientationEvent === 'undefined') return;
 
         const needsPermission =
             typeof window.DeviceOrientationEvent.requestPermission === 'function';
 
         if (needsPermission) {
-            // Attach a one-shot tap/touch listener so the FIRST user
-            // gesture anywhere on the page triggers the iOS prompt.
             const trigger = () => {
                 document.removeEventListener('touchend', trigger);
                 document.removeEventListener('click', trigger);
@@ -1355,9 +1717,6 @@ document.addEventListener("DOMContentLoaded", () => {
             requestAndAttach();
         }
 
-        // Re-establish the neutral pose when the user rotates the device,
-        // otherwise a portrait→landscape flip would dump the camera into
-        // a maxed-out tilt until they physically returned to baseline.
         if (screen.orientation && typeof screen.orientation.addEventListener === 'function') {
             screen.orientation.addEventListener('change', recalibrate);
         } else {
@@ -1420,8 +1779,8 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     function advanceWarp() {
-        const burstMultiplier = 1 + warpBurstIntensity * 40;
-        const step = 20 * burstMultiplier;
+        const burstMultiplier = 1 + warpBurstIntensity * 14;
+        const step = 16 * burstMultiplier;
         for (const shell of allShells) {
             const v = shell.vertices;
             const s = shell.speeds;
@@ -1451,7 +1810,7 @@ document.addEventListener("DOMContentLoaded", () => {
             const distSq = dx * dx + dy * dy;
             if (distSq < 250000) {
                 const dist = Math.sqrt(distSq);
-                const wave = Math.sin(shockwaveTime * 10 + dist * 0.05) * 5;
+                const wave = Math.sin(shockwaveTime * 10 + dist * 0.05) * 3;
                 v[i] += wave;
                 v[i + 1] += wave;
             }
@@ -1460,51 +1819,64 @@ document.addEventListener("DOMContentLoaded", () => {
         mainShell.geometry.attributes.position.needsUpdate = true;
     }
 
-
-
     function applyTwinkleEffect() {
         const time = performance.now() * 0.001;
+        const burstBoost = warpBurstIntensity;
 
-        const baseSineWave = Math.sin(time * 5 + 0.75 * 20);
-        const baseCosineWave = Math.cos(time * 2.5 + 0.75 * 10);
-        const flicker = Math.sin(time * 8 + 0.75 * 40) * 0.3;
-        const noise = (Math.random() - 0.5) * 0.15;
-        const slowBreath = Math.sin(time * 0.3 + 0.75 * 5) * 0.2 + 0.8;
-        const layeredEffect = Math.sin(time * 1.2 + Math.sin(time * 0.7) * 2 + 0.75 * 25) * 0.4 + 0.6;
-        const depthEffect = Math.sin(time * 0.2 + 0.75 * 50) * 0.3 + 0.7;
+        if (!useStarShader) {
+            const legacy =
+                (Math.sin(time * 5) * 0.3 + Math.cos(time * 2.5) * 0.3 +
+                 Math.sin(time * 8) * 0.06) *
+                (Math.sin(time * 0.3) * 0.2 + 0.8);
+            for (const shell of fieldShells) {
+                shell.material.size = shell.profile.baseSize * (1 + legacy * 0.12) + burstBoost * 3;
+                shell.material.opacity = Math.max(
+                    0.55 * shell.profile.bright,
+                    Math.min(1, 0.85 * shell.profile.bright + legacy * 0.18)
+                );
+            }
+            heroShell.material.size = heroShell.profile.baseSize * (0.9 + Math.sin(time * 0.9) * 0.14) + burstBoost * 4;
+            heroShell.material.opacity = Math.max(0.7, Math.min(1, 0.86 + Math.sin(time * 0.9) * 0.14));
+            return;
+        }
 
-        const twinkleIntensity =
-            (baseSineWave * 0.3 + baseCosineWave * 0.3 + flicker * 0.2 + noise * 0.1)
-            * slowBreath * layeredEffect * depthEffect;
-
-        const burstBoost = warpBurstIntensity * 3;
+        const breath = Math.sin(time * 0.27) * 0.5 + Math.sin(time * 0.11 + 1.7) * 0.24;
 
         for (const shell of fieldShells) {
             const amp = shell.profile.twinkleAmp;
-            shell.material.size = shell.profile.baseSize + twinkleIntensity * amp + burstBoost * (amp / 2.4);
-            shell.material.opacity = Math.max(
-                0.55 * shell.profile.bright,
-                Math.min(1.0, 0.85 * shell.profile.bright + twinkleIntensity * 0.18)
-            );
+            setShellUniform(shell, 'uSizeScale', 1 + breath * 0.05 + burstBoost * (0.9 + amp));
+            setShellUniform(shell, 'uOpacity', Math.min(1,
+                0.9 * shell.profile.bright + breath * 0.05 + burstBoost * 0.25));
         }
 
         const heroPulse = Math.sin(time * 0.9) * 0.5 + 0.5;
-        const heroFlicker = Math.sin(time * 3.1 + 1.7) * 0.15;
-        heroShell.material.size = 11 + heroPulse * 4 + heroFlicker + burstBoost * 1.5;
-        heroShell.material.opacity = Math.max(0.7, Math.min(1.0, 0.82 + heroPulse * 0.18));
+        setShellUniform(heroShell, 'uSizeScale', 0.88 + heroPulse * 0.24 + burstBoost * 1.4);
+        setShellUniform(heroShell, 'uOpacity', Math.max(0.7, Math.min(1, 0.84 + heroPulse * 0.16)));
     }
 
     function applyHyperModeStarGlow() {
         const targetGlow = isHyperModeEnabled() ? 1 : 0;
         hyperGlowLevel += (targetGlow - hyperGlowLevel) * 0.12;
 
-        for (const shell of fieldShells) {
-            const cap = shell.profile.baseSize + 5 + shell.profile.hyperBoost * 1.4;
-            shell.material.size = Math.min(cap, shell.material.size + hyperGlowLevel * shell.profile.hyperBoost);
-            shell.material.opacity = Math.min(1.0, shell.material.opacity + hyperGlowLevel * 0.1);
+        if (!useStarShader) {
+            for (const shell of fieldShells) {
+                const cap = shell.profile.baseSize + 5 + shell.profile.hyperBoost * 1.4;
+                shell.material.size = Math.min(cap, shell.material.size + hyperGlowLevel * shell.profile.hyperBoost);
+                shell.material.opacity = Math.min(1.0, shell.material.opacity + hyperGlowLevel * 0.1);
+            }
+            heroShell.material.size = Math.min(24, heroShell.material.size + hyperGlowLevel * heroShell.profile.hyperBoost);
+            heroShell.material.opacity = Math.min(1.0, heroShell.material.opacity + hyperGlowLevel * 0.1);
+        } else if (hyperGlowLevel > 0.001) {
+            for (const shell of allShells) {
+                const u = shell.material.uniforms;
+                u.uSizeScale.value += hyperGlowLevel * shell.profile.hyperBoost * 0.16;
+                u.uOpacity.value = Math.min(1, u.uOpacity.value + hyperGlowLevel * 0.1);
+            }
+            for (const n of nebulaPlanes) {
+                const base = themeIsLight ? n.layer.opacity * 0.36 : n.layer.opacity;
+                n.mat.opacity = base * (1 + hyperGlowLevel * 0.55);
+            }
         }
-        heroShell.material.size = Math.min(22, heroShell.material.size + hyperGlowLevel * heroShell.profile.hyperBoost);
-        heroShell.material.opacity = Math.min(1.0, heroShell.material.opacity + hyperGlowLevel * 0.1);
 
         const targetIntensity = 1 + hyperGlowLevel * 0.85;
         const targetDistance = 1000 + hyperGlowLevel * 280;
@@ -1745,7 +2117,6 @@ function switchCameraPosition() {
     const randomScatterX = (Math.random() - 0.5) * profile.scatterX;
     const randomScatterY = (Math.random() - 0.5) * profile.scatterY;
 
-    // No clamps — the toroidal field follows the camera, so any target is valid.
     const targetX = camera.position.x + dirX * directionalTravel + randomScatterX;
     const targetY = camera.position.y + dirY * directionalTravel + randomScatterY;
     const targetZ = profile.zBase + (Math.random() - 0.5) * profile.zJitter + smartDir.confidence * profile.zBoost;
@@ -1822,14 +2193,30 @@ document.addEventListener('keydown', (event) => {
     }
 });
 
+    let lastFrameTime = performance.now();
+    let shaderClock = 0;
+
     function render() {
+        const now = performance.now();
+        const dt = Math.min((now - lastFrameTime) / 1000, 0.05);
+        lastFrameTime = now;
+
         if (!starfieldFrozen) {
+            shaderClock += dt;
+
             applyMouseAcceleration();
             animateStars();
             updateShells();
             applyShockwaveEffect();
             applyTwinkleEffect();
             applyHyperModeStarGlow();
+            updateNebula(now);
+            updateMeteors(dt, shaderClock);
+
+            if (useStarShader) {
+                for (const shell of allShells) shell.material.uniforms.uTime.value = shaderClock;
+                if (meteorMaterial) meteorMaterial.uniforms.uTime.value = shaderClock;
+            }
         }
 
         renderer.render(scene, camera);

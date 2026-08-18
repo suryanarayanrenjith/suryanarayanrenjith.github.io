@@ -282,7 +282,6 @@ body::after {
     pointer-events: none;
 }
 
-
 .dust-mote {
     position: absolute;
     border-radius: 50%;
@@ -489,7 +488,6 @@ body::after {
     gap: 26px;
 }
 
-/* Staggered animation for form elements */
 .form-header {
     animation: fadeSlideIn 0.8s var(--ease-fluid) 0.1s both;
 }
@@ -695,7 +693,6 @@ body::after {
     pointer-events: none;
 }
 
-/* Focus visible outline for accessibility */
 .input-field input:focus-visible,
 .input-field textarea:focus-visible {
     outline: none;
@@ -711,7 +708,6 @@ body::after {
     outline-offset: 3px;
 }
 
-/* Subtle text selection styling */
 ::selection {
     background: rgba(255, 255, 255, 0.15);
     color: #ffffff;

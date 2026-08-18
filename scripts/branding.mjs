@@ -1,8 +1,3 @@
-/**
- * Surya Website branding — single source of truth for the
- * "Surya Website / Fusing Imagination with Innovation" banner that the
- * build pipeline, the refusal scripts, and the clean script all share.
- */
 
 const c = (code) => (text) => `\x1b[${code}m${text}\x1b[0m`;
 

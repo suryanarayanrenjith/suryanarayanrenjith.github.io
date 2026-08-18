@@ -2,11 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-    <!-- Storage that cannot throw. Must run before anything that reads it. -->
     <script src="/lib/safe-storage.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
   <script src="/lib/blocker.js"></script>
-  <!-- Global site tag (gtag.js) - Google Analytics -->
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-0QSEZ9VSPZ"></script>
   <script>
   window.dataLayer = window.dataLayer || [];
@@ -19,7 +17,6 @@
   <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon/favicon-16x16.png" />
   <link rel="manifest" href="/assets/favicon/site.webmanifest" />
   <title>Zenith Approach</title>
-  <!-- Seamless cross-page navigation: instant prefetch + cross-document view transitions -->
   <style>@view-transition{navigation:auto}@media (prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(root),::view-transition-new(root){animation:none!important}}</style>
   <script defer src="/lib/instant-nav.js"></script>
   <link rel="stylesheet" href="/lib/polish.css">
@@ -1197,10 +1194,6 @@ function createEnemy(forceType, forceX, forceY) {
     if (shootInterval > 0) shootInterval *= 0.82;
   }
 
-  // Silhouette generation — more vertices + angular jitter + occasional
-  // spikes give asteroids a craggier, more interesting outline without
-  // adding any extra draw work per frame. Shooters keep their clean
-  // four-point star.
   const pts = [];
   const n = type === ET.SHOOTER ? 4 : (9 + ((Math.random() * 4) | 0));
   for (let i = 0; i < n; i++) {
@@ -1274,25 +1267,22 @@ function addFloat(x, y, text, dur, alert) {
 
 const ship = {
   x: 0, y: 0,
-  vx: 0, vy: 0,         // velocity — drives inertia + banking + thrust visuals
+  vx: 0, vy: 0,
   targetX: 0, targetY: 0,
   w: 18, h: 22,
   hp: 3, maxHp: 3,
   invuln: 0,
   trail: [],
-  bank: 0,              // smoothed bank angle (rad)
-  thrustNorm: 0,        // smoothed [0..1] for engine flame
+  bank: 0,
+  thrustNorm: 0,
 };
 
 const MAX_SHIP_SPEED = 1.55;
 
 function drawShip() {
   const { x, y, w, h, invuln, bank, thrustNorm } = ship;
-  if (invuln > 0 && Math.floor(invuln / 80) % 2 === 0) return; // blink
+  if (invuln > 0 && Math.floor(invuln / 80) % 2 === 0) return;
 
-  // Tapering motion trail. Newest samples are brightest + slightly larger
-  // when thrusting. No per-sample rotation — keeps the read clean and
-  // reinforces the "rigid spaceship" feel rather than a fluid streak.
   for (let i = ship.trail.length - 1; i >= 0; i--) {
     const t = ship.trail[i];
     const a = i / ship.trail.length;
@@ -1304,9 +1294,6 @@ function drawShip() {
   ctx.save();
   ctx.translate(x, y);
 
-  // Acceleration halo — a soft white glow that grows with thrust, giving
-  // a clear "I am moving" cue even when the silhouette is stationary
-  // relative to camera. Drawn before the rotated hull so it stays upright.
   if (thrustNorm > 0.08) {
     const glowR = w * (1.6 + thrustNorm * 1.5);
     const haloGrad = ctx.createRadialGradient(0, h * 0.2, 0, 0, h * 0.2, glowR);
@@ -1342,7 +1329,6 @@ function drawShip() {
   ctx.arc(0, 4, w * 1.5, 0, Math.PI * 2);
   ctx.fill();
 
-  // Hull
   ctx.beginPath();
   ctx.moveTo(0, -h);
   ctx.lineTo(-w, h * 0.6);
@@ -1363,7 +1349,6 @@ function drawShip() {
   ctx.lineWidth = 1;
   ctx.stroke();
 
-  // Cockpit + reflection sliver
   ctx.fillStyle = '#000';
   ctx.beginPath();
   ctx.arc(0, -h * 0.2, 3, 0, Math.PI * 2);
@@ -1373,8 +1358,6 @@ function drawShip() {
   ctx.arc(-1, -h * 0.28, 1.1, 0, Math.PI * 2);
   ctx.fill();
 
-  // Engine flame — both spread and length scale with thrust. A bright
-  // inner core kicks in past idle so boosting is clearly readable.
   const baseSpread = 4 + thrustNorm * 3.5;
   const flicker = (3 + Math.random() * 4) * (1 + thrustNorm * 1.4);
   ctx.fillStyle = `rgba(200,200,200,${0.55 + Math.random() * 0.25 + thrustNorm * 0.15})`;
@@ -1395,7 +1378,6 @@ function drawShip() {
     ctx.fill();
   }
 
-  // Wing strake highlights — quick gloss line along each wing tip.
   ctx.strokeStyle = 'rgba(255,255,255,0.32)';
   ctx.lineWidth = 0.8;
   ctx.beginPath();
@@ -2075,16 +2057,6 @@ function loop(ts) {
     ctx.fillRect(0, 0, W, H);
   }
 
-  // ---------------------------------------------------------------
-  // Ship physics — steering / desired-velocity seek.
-  //
-  // Each frame we compute the velocity the ship *wants* (toward the
-  // target, scaled down as it gets close so it doesn't overshoot),
-  // then steer current velocity toward that desired vector with a firm,
-  // critically-damped response. No spring oscillation, no jelly bounce.
-  // Direction-to-target also drives the visual bank so the ship visibly
-  // commits to a turn before its momentum has actually caught up.
-  // ---------------------------------------------------------------
   if (hasInput) {
     ship.targetX = inputX;
     ship.targetY = inputY;
@@ -2103,8 +2075,6 @@ function loop(ts) {
   const sdy = ship.targetY - ship.y;
   const sdist = Math.hypot(sdx, sdy);
 
-  // Desired velocity ramps down as we approach the target — this is the
-  // arrival behavior that kills overshoot without any damping spring.
   let desiredVx = 0, desiredVy = 0;
   if (sdist > 0.5) {
     const arrivalRadius = 90;
@@ -2114,14 +2084,10 @@ function loop(ts) {
     desiredVy = (sdy / sdist) * desiredSpeed;
   }
 
-  // Steer current velocity toward desired velocity. Higher steer factor =
-  // more responsive / less floaty. 0.32 per 16ms feels like a real
-  // small craft — committed turns, no rubber-banding.
   const steer = 1 - Math.pow(0.32, simDt / 16);
   ship.vx += (desiredVx - ship.vx) * steer;
   ship.vy += (desiredVy - ship.vy) * steer;
 
-  // Hard speed clamp as a safety net.
   const sspeed = Math.hypot(ship.vx, ship.vy);
   if (sspeed > MAX_SHIP_SPEED) {
     ship.vx *= MAX_SHIP_SPEED / sspeed;
@@ -2131,30 +2097,20 @@ function loop(ts) {
   ship.x += ship.vx * simDt;
   ship.y += ship.vy * simDt;
 
-  // Wall clamp — kill velocity in the axis that hit, so the ship doesn't
-  // press against the wall and looks like it's gently glancing off.
   if (ship.x < ship.w) { ship.x = ship.w; if (ship.vx < 0) ship.vx = 0; }
   else if (ship.x > W - ship.w) { ship.x = W - ship.w; if (ship.vx > 0) ship.vx = 0; }
   if (ship.y < ship.h + 30) { ship.y = ship.h + 30; if (ship.vy < 0) ship.vy = 0; }
   else if (ship.y > H - ship.h - 10) { ship.y = H - ship.h - 10; if (ship.vy > 0) ship.vy = 0; }
 
-  // Visual bank: aim toward the *direction* the player just asked for
-  // (not raw velocity) so the ship commits to a tilt the moment input
-  // points elsewhere — that's the "real spaceship" snap. We blend
-  // with current vx for a touch of physical authority. The response
-  // is fast (steer factor 0.22 / 16ms ≈ ~75 % per frame) but smoothed
-  // so it doesn't twitch on tiny mouse jitters.
   const intentX = sdist > 4 ? (sdx / sdist) : 0;
   const bankTarget = Math.max(-0.36, Math.min(0.36, intentX * 0.30 + ship.vx * 0.06));
   const bankSteer = 1 - Math.pow(0.22, simDt / 16);
   ship.bank += (bankTarget - ship.bank) * bankSteer;
-  // Snap tiny residuals to zero so the ship sits level when idle.
   if (sdist < 1 && Math.abs(ship.bank) < 0.01) ship.bank = 0;
 
   const thrustTarget = Math.min(1, sspeed / MAX_SHIP_SPEED);
   ship.thrustNorm += (thrustTarget - ship.thrustNorm) * Math.min(1, simDt * 0.020);
 
-  // Compact trail — fewer samples, no rotation per-sample. Cleaner read.
   ship.trail.push({ x: ship.x, y: ship.y + ship.h * 0.5 });
   if (ship.trail.length > 10) ship.trail.shift();
 
@@ -2282,8 +2238,6 @@ function loop(ts) {
     }
     ctx.closePath();
 
-    // Directional radial gradient — light from upper-left. Keeps the
-    // silhouette reading as a 3D rock without per-frame crater work.
     const gr = ctx.createRadialGradient(-e.sz * 0.4, -e.sz * 0.4, 0, 0, 0, e.sz * 1.15);
     if (e.type === ET.TANK) {
       gr.addColorStop(0, '#8a8a8a'); gr.addColorStop(1, '#1a1a1a');

@@ -2,12 +2,10 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <!-- Storage that cannot throw. Must run before anything that reads it. -->
     <script src="/lib/safe-storage.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
     <script src="/lib/blocker.js"></script>
-    <!-- Global site tag (gtag.js) - Google Analytics -->
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-0QSEZ9VSPZ"></script>
     <script>
     window.dataLayer = window.dataLayer || [];
@@ -21,7 +19,6 @@
     <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon/favicon-16x16.png">
     <link rel="manifest" href="/assets/favicon/site.webmanifest">
     <title>Redirecting...</title>
-    <!-- Seamless cross-page navigation: instant prefetch + cross-document view transitions -->
     <style>@view-transition{navigation:auto}@media (prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(root),::view-transition-new(root){animation:none!important}}</style>
     <script defer src="/lib/instant-nav.js"></script>
     <link rel="stylesheet" href="/lib/polish.css">
@@ -168,8 +165,6 @@ document.addEventListener("DOMContentLoaded", () => {
                     const response = await fetch(`https://surya-api.vercel.app/api/getLink?id=${encodeURIComponent(id)}`);
                     const data = await response.json();
 
-                    // Only follow http(s) destinations — never javascript:/data:
-                    // or other schemes, even if the link API returns one.
                     let safeLink = null;
                     if (data.link) {
                         try {
@@ -262,8 +257,6 @@ body {
     place-items: center;
 }
 
-/* Centered card — no overlapping decorations, no corner brackets, no scan
-   lines. Everything in a single vertical stack with consistent spacing. */
 .container {
     display: flex;
     flex-direction: column;
@@ -275,7 +268,6 @@ body {
     text-align: center;
 }
 
-/* Wordmark */
 .brand {
     font-family: var(--s-font-mono);
     font-size: 11px;
@@ -285,13 +277,6 @@ body {
     user-select: none;
 }
 
-/* Multi-ring sonar pulse — the classic "back and forth" ring breathing,
-   rebuilt with a soft aura, a hairline reference ring, and a steady core.
-   Three rings of the same size phase-offset by 1/3 of the cycle, each
-   easing between scale(0.55) and scale(1.0). Because their opacities also
-   ride the curve, the eye reads it as rings emanating from the core
-   without the harsh "ping then disappear" of a true sonar — they keep
-   coming back, which gives the actual "back and forth" feel. */
 .rings {
     position: relative;
     width: 132px;
@@ -313,8 +298,6 @@ body {
     50%      { opacity: 0.85; transform: scale(1.08); }
 }
 
-/* Hairline reference ring — sits behind everything, never moves.
-   Provides a "frame" that anchors the eye while the other rings breathe. */
 .rings::after {
     content: '';
     position: absolute;
@@ -343,8 +326,6 @@ body {
     50%      { transform: scale(1.0);  opacity: 1; }
 }
 
-/* Steady core — small bright dot that never moves and pulses gently.
-   Locks the composition; the rings appear to "breathe around" it. */
 .ring-core {
     position: absolute;
     width: 6px;
@@ -372,7 +353,6 @@ body.light-theme .ring-core {
         0 0 14px rgba(0, 0, 0, 0.25);
 }
 
-/* Status text — what the page is doing right now */
 .status {
     display: flex;
     flex-direction: column;
@@ -399,7 +379,6 @@ h1 {
     max-width: 360px;
 }
 
-/* Thin indeterminate progress line */
 .progress {
     width: 200px;
     height: 1px;
@@ -419,11 +398,9 @@ h1 {
     to { transform: translateX(350%); }
 }
 
-/* h1 hidden/visible used by the timeout script */
 .hidden { opacity: 0; }
 .visible { opacity: 1; }
 
-/* No-script fallback */
 .noscript-container {
     position: fixed;
     inset: 0;
@@ -445,7 +422,6 @@ h1 {
     background: var(--s-track);
 }
 
-/* Responsive */
 @media (max-width: 480px) {
     .container { gap: 22px; padding: 32px 24px; }
     .rings    { width: 108px; height: 108px; }
@@ -461,7 +437,6 @@ h1 {
     .progress::before {
         animation: none !important;
     }
-    /* Park the rings at their midpoint so the composition still reads right. */
     .ring { transform: scale(0.78); opacity: 0.55; }
     .progress::before {
         inset: 0;

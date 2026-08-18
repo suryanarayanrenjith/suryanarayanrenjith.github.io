@@ -3,7 +3,6 @@
 
     if (!document.head) return;
 
-    // --- Connection / data-saver guard -------------------------------------
     var conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection || null;
     if (conn && conn.saveData) return;
     if (conn && /(?:^|\b)(?:slow-2g|2g)$/.test(conn.effectiveType || '')) return;
@@ -13,8 +12,6 @@
 
     var ORIGIN = location.origin;
 
-    // The Goto redirector resolves a destination and bounces away — there is
-    // no stable page to warm, so it is excluded from every layer.
     function isExcludedPath(pathname) {
         return pathname.indexOf('/Goto/') === 0;
     }
@@ -25,13 +22,11 @@
         if ((a.getAttribute('rel') || '').toLowerCase().indexOf('external') !== -1) return false;
         if (a.origin !== ORIGIN) return false;
         if (a.protocol !== 'http:' && a.protocol !== 'https:') return false;
-        // In-page (hash / current document) links — nothing new to load.
         if (a.pathname === location.pathname && a.search === location.search) return false;
         if (isExcludedPath(a.pathname)) return false;
         return true;
     }
 
-    // --- 1. Speculation Rules (preferred, Chromium) ------------------------
     var supportsSpecRules =
         typeof HTMLScriptElement !== 'undefined' &&
         typeof HTMLScriptElement.supports === 'function' &&
@@ -57,13 +52,11 @@
                 }]
             });
             document.head.appendChild(spec);
-            return; // Browser now handles intent-based prefetching natively.
+            return;
         } catch (e) {
-            // Fall through to the manual fallback below.
         }
     }
 
-    // --- 2. Manual prefetch-on-intent fallback -----------------------------
     var seen = Object.create(null);
     var active = 0;
     var MAX_ACTIVE = 3;

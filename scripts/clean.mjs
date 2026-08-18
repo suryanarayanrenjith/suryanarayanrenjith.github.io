@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-/**
- * Removes the dist/ directory. Wraps fs.rm so we can show a properly
- * formatted Surya Website banner instead of an inline `node -e` blob.
- */
 
 import { promises as fs } from 'node:fs';
 import path from 'node:path';

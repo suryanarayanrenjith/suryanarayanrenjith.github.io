@@ -19,12 +19,6 @@ const r = (...p) => resolve(SRC_DIR, ...p);
 const PUBLIC_SCRIPT_RE =
     /<script\b[^>]*\bsrc=["']\/[\w./-]+\.js["'][^>]*><\/script>/gi;
 
-// Third-party assets materialised from npm into src/vendor/ by
-// scripts/vendor.mjs. They are copied to dist/vendor/ verbatim and shared by
-// both the Vite-built pages and the verbatim-copied ones (Contact, Resume),
-// so their URLs have to stay literal — letting Vite re-emit them under a
-// hashed name would fork the bytes in two and break the copied pages, which
-// Vite never rewrites.
 const VENDOR_LINK_RE =
     /<link\b[^>]*\bhref=["']\/vendor\/[\w./-]+["'][^>]*>/gi;
 
@@ -189,42 +183,6 @@ const htmlMinifyPlugin = () => ({
     }
 });
 
-/* ===========================================================================
- * Content-Security-Policy
- * ===========================================================================
- * GitHub Pages serves static files and cannot set response headers, so the
- * policy has to travel in a <meta http-equiv> tag. That costs two directives
- * — `frame-ancestors` and `report-uri` are header-only — and everything else
- * is enforced identically.
- *
- * On `'unsafe-inline'` for scripts: it stays, deliberately. The section HTML
- * is rendered by a Cloudflare Worker outside this repository and ships inline
- * `onclick` handlers (the project preview modals are built that way), so a
- * hash- or nonce-based policy would silently break the Projects section on
- * every deploy the worker changes. Pretending otherwise would trade a real
- * feature for a directive that reads stricter than it behaves.
- *
- * What the policy does buy, all of it enforced:
- *
- *   • no `'unsafe-eval'` — dynamic code execution is off page-wide. The one
- *     construct that needed it, the terminal's `calc`, was rewritten as a
- *     parser specifically so this directive could be omitted.
- *   • `connect-src` is an exact allowlist per page. Injected script cannot
- *     exfiltrate to an attacker-controlled host, which is the payload step
- *     of most XSS, even when the injection itself succeeds.
- *   • `object-src 'none'` — no Flash/Java/PDF plugin embedding.
- *   • `base-uri 'self'` — blocks the <base> tag hijack that silently
- *     re-points every relative URL on the page.
- *   • `form-action` — a stolen form cannot POST off-origin.
- *   • `frame-src 'none'` where no frames are used.
- *   • `upgrade-insecure-requests` — no mixed content, ever.
- *
- * Contact/ and Resume/ are deliberately not covered. They are copied verbatim
- * rather than built, and they run Firebase auth and TensorFlow.js — stacks
- * whose network and WASM requirements cannot be verified from here. A policy
- * that has not been exercised against the real auth flow is a liability, not
- * a hardening measure, so those two pages keep their current behaviour.
- */
 const GA = ['https://www.googletagmanager.com'];
 const GA_CONNECT = [
     'https://www.google-analytics.com',
@@ -258,8 +216,6 @@ function buildCsp(pageKey) {
 
     return [
         "default-src 'self'",
-        // See the note above: inline scripts stay allowed, dynamic code
-        // evaluation does not.
         `script-src 'self' 'unsafe-inline' ${GA.join(' ')}`,
         "style-src 'self' 'unsafe-inline'",
         `img-src 'self' data: blob: ${GA_CONNECT.join(' ')}`,
@@ -276,11 +232,6 @@ function buildCsp(pageKey) {
     ].join('; ');
 }
 
-/**
- * Injects the policy as the first child of <head>. Position matters: a meta
- * CSP only governs resources requested *after* the parser reaches it, so it
- * has to precede every <script> and <link> on the page.
- */
 const cspPlugin = () => ({
     name: 'sr-csp',
     apply: 'build',
@@ -300,12 +251,6 @@ const cspPlugin = () => ({
 
             if (/<meta\s+http-equiv=["']Content-Security-Policy/i.test(html)) return html;
 
-            // After <meta charset>, not before it. The encoding declaration
-            // has to land inside the document's first 1024 bytes to be
-            // honoured, and an ~800-byte policy pushed ahead of it would eat
-            // most of that budget. Nothing between <head> and the charset
-            // meta requests a resource, so the policy still precedes every
-            // element it needs to govern.
             const charset = html.match(/<meta[^>]*\bcharset\b[^>]*>/i);
             if (charset) {
                 return html.replace(charset[0], `${charset[0]}${tag}`);
@@ -390,13 +335,8 @@ export default defineConfig(({ command }) => {
         viteStaticCopy({
 
             targets: [
-                // Shared client-side assets (anti-tamper, instant nav, theme
-                // polish) live in src/lib/ and are served from /lib/.
                 { src: 'lib',                dest: '.' },
 
-                // npm-sourced third-party libraries, fonts and icon webfonts,
-                // regenerated from node_modules by scripts/vendor.mjs on every
-                // build. Served from /vendor/ — see VENDOR_LINK_RE above.
                 { src: 'vendor',             dest: '.' },
                 { src: 'CNAME',              dest: '.' },
                 { src: '.nojekyll',          dest: '.' },

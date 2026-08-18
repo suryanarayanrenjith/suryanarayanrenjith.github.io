@@ -1,29 +1,4 @@
 #!/usr/bin/env node
-/**
- * Vendor asset generator.
- *
- * Every third-party library the site used to pull from a public CDN
- * (cdnjs / jsdelivr / fonts.googleapis.com) is now installed from npm and
- * materialised into `src/vendor/` by this script. `src/vendor/` is generated
- * output — it is gitignored and rebuilt from `node_modules/` on every build.
- *
- * Two consumers, one directory:
- *
- *   • Vite-built pages (index, 404, policy, Game …) reference `/vendor/…`
- *     URLs, which vite.config.js deliberately leaves untouched so the paths
- *     stay stable and the bytes are emitted exactly once.
- *   • Verbatim-copied pages (Contact, Resume) are never seen by Vite at all,
- *     so they need those same stable `/vendor/…` URLs.
- *
- * `viteStaticCopy` copies `src/vendor/` → `dist/vendor/` unchanged.
- *
- * Guiding rule: byte-level parity with the CDN files that were replaced.
- * Where npm publishes the very same prebuilt browser bundle the CDN served
- * (three, tfjs, firebase compat, gsap …) we copy it verbatim rather than
- * re-bundling it, so runtime behaviour cannot drift. Only crypto-js has no
- * prebuilt browser file on npm, so it is bundled here — and verified against
- * the full package before it is written.
- */
 
 import { promises as fs } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -59,7 +34,6 @@ async function record(destAbs, bytes) {
     emitted.push({ rel: path.relative(VENDOR_DIR, destAbs).split(path.sep).join('/'), bytes });
 }
 
-/** Copy a prebuilt npm browser bundle verbatim — no re-processing. */
 async function copyVerbatim(srcAbs, destRel) {
     const destAbs = path.join(VENDOR_DIR, destRel);
     await ensureDir(path.dirname(destAbs));
@@ -77,15 +51,6 @@ async function writeText(destRel, text) {
     return Buffer.byteLength(text);
 }
 
-// ---------------------------------------------------------------------------
-// crypto-js — the one library npm ships only as source modules.
-//
-// Resume/script.js touches exactly: enc.Hex, enc.Utf8, lib.CipherParams, AES,
-// mode.CBC and pad.Pkcs7. Pulling `crypto-js/core` + `cipher-core` + `aes`
-// (and aes's own prerequisites) covers all six and skips the ~20 hash/cipher
-// modules the site never calls. The result is proven equivalent to the full
-// package by an AES-CBC round-trip below before anything is written.
-// ---------------------------------------------------------------------------
 const CRYPTO_JS_ENTRY = `
 import CryptoJS from 'crypto-js/core.js';
 import 'crypto-js/enc-base64.js';
@@ -112,7 +77,6 @@ async function buildCryptoJs() {
     await fs.writeFile(entryPath, CRYPTO_JS_ENTRY, 'utf8');
 
     try {
-        // ESM copy first, purely so the verification below can import it.
         const esm = await esbuild({
             entryPoints: [entryPath],
             bundle: true,
@@ -130,8 +94,6 @@ async function buildCryptoJs() {
         await verifyCryptoJs(probePath);
         await fs.rm(probePath, { force: true });
 
-        // Ship an IIFE that installs window.CryptoJS, exactly like the
-        // cdnjs crypto-js.min.js build it replaces.
         const out = await esbuild({
             entryPoints: [entryPath],
             bundle: true,
@@ -149,11 +111,6 @@ async function buildCryptoJs() {
     }
 }
 
-/**
- * Proves the slimmed crypto-js bundle is behaviourally identical to the full
- * npm package for the exact operation Resume/script.js performs: AES-256-CBC
- * decrypt of a hex ciphertext via CipherParams, read back as UTF-8.
- */
 async function verifyCryptoJs(probePath) {
     const { default: Slim } = await import(`file://${probePath.split(path.sep).join('/')}`);
     const Full = require('crypto-js');
@@ -175,7 +132,6 @@ async function verifyCryptoJs(probePath) {
             padding: C.pad.Pkcs7
         }).ciphertext.toString(C.enc.Hex);
 
-    // Mirrors decryptAES() in src/Resume/script.js one-for-one.
     const decrypt = (C, hex) =>
         C.AES.decrypt(
             C.lib.CipherParams.create({ ciphertext: C.enc.Hex.parse(hex) }),
@@ -197,20 +153,6 @@ async function verifyCryptoJs(probePath) {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Fontsource — self-hosted replacements for the fonts.googleapis.com <link>s.
-//
-// Each per-weight stylesheet already carries the same unicode-range split
-// Google's css2 endpoint serves, so browsers still fetch only the subsets a
-// page actually renders. Only the woff2/woff files the chosen weights
-// reference get copied.
-// ---------------------------------------------------------------------------
-// Each entry reproduces one page's original `family=…:wght@…` request exactly.
-// The weight sets are deliberately not merged: policy.html asked for
-// 400;500;600;700 while 404.html asked for 400;500;700, and 404's `.btn` is
-// styled `font-weight: 600`. With no 600 face to match, CSS font matching
-// rounds that up to 700 — which is how the page has always rendered. Serving
-// it a real 600 face would quietly restyle the button.
 const FONTS = [
     { pkg: '@fontsource/jetbrains-mono',  out: 'jetbrains-mono.css',     weights: ['400', '500', '600', '700'], page: 'policy.html' },
     { pkg: '@fontsource/jetbrains-mono',  out: 'jetbrains-mono-404.css', weights: ['400', '500', '700'],        page: '404.html' },
@@ -257,8 +199,6 @@ async function buildFonts() {
     return { cssBytes, fileBytes, fileCount: needed.size };
 }
 
-// ---------------------------------------------------------------------------
-
 async function main() {
     process.stdout.write(
         brandedBanner('Vendor assets') +
@@ -277,19 +217,12 @@ async function main() {
         );
     };
 
-    // three r128 — Contact/script.js is written against the r128 API
-    // (THREE.sRGBEncoding, renderer.outputEncoding), both of which were
-    // removed in r152/r162. Pinning the matching npm release keeps the
-    // robot scene pixel-identical instead of silently re-colouring it.
     await note('three (Contact)', 'three-r128',
         await copyVerbatim(pkgFile('three-r128', 'build', 'three.min.js'), 'three-r128.min.js'));
 
-    // The exact browser bundle jsdelivr was serving as /npm/@tensorflow/tfjs.
     await note('@tensorflow/tfjs', '@tensorflow/tfjs',
         await copyVerbatim(pkgFile('@tensorflow', 'tfjs', 'dist', 'tf.min.js'), 'tfjs.min.js'));
 
-    // firebase publishes its compat UMD builds at the package root already
-    // minified — the same artefacts cdnjs mirrors.
     let fbBytes = 0;
     for (const name of ['firebase-app-compat', 'firebase-auth-compat', 'firebase-firestore-compat']) {
         fbBytes += await copyVerbatim(pkgFile('firebase', `${name}.js`), `${name}.min.js`);
@@ -298,12 +231,6 @@ async function main() {
 
     await note('crypto-js', 'crypto-js', await buildCryptoJs());
 
-    // Font Awesome, minus the webfont. See scripts/icons.mjs for the full
-    // reasoning: a glyph-in-a-font icon renders as a hollow placeholder box
-    // the moment the font is blocked or fails, which is the default state of
-    // several common privacy extensions. The geometry is re-emitted as inline
-    // SVG masks in a single stylesheet instead, so icons paint on the first
-    // frame with no font request, no second request, and no JavaScript.
     {
         const icons = await generateIconCss({
             srcDir: path.join(ROOT, 'src'),

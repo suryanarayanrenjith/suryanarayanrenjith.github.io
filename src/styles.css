@@ -1,4 +1,3 @@
-/* ======== CUSTOM PROPERTIES ======== */
 
 :root {
     --s-bg: #000;
@@ -79,8 +78,6 @@ body.light-theme {
     --s-cursor-dot: #000;
 }
 
-/* ======== RESET & BASE ======== */
-
 ::-webkit-scrollbar {
     display: none;
 }
@@ -131,11 +128,7 @@ body.command-palette-lock::before {
 
 *, *::before, *::after { -webkit-tap-highlight-color: transparent; }
 
-/* Icons are CSS-masked SVG (see scripts/icons.mjs), so their glow has to be a
-   filter on the painted box — `text-shadow` has no text to shadow. */
 .fa-icon-glow { filter: drop-shadow(0 0 6px currentColor); }
-
-/* ======== CURSOR ======== */
 
   body.custom-cursor-active,
   body.custom-cursor-active * {
@@ -199,8 +192,6 @@ body.command-palette-lock::before {
     100% { transform: translate(18px, -3px);  }
   }
 
-/* ======== LAYOUT & PROGRESS ======== */
-
 .progress-bar {
     position: fixed;
     bottom: 0;
@@ -248,8 +239,6 @@ body::after {
     pointer-events: none;
     z-index: 9998;
 }
-
-/* ======== EXPERIMENTAL MODES ======== */
 
 body.experimental-hyper-mode {
     filter: saturate(1.08) contrast(1.08);
@@ -381,26 +370,12 @@ body.experimental-motion-freeze *::after {
     transition-delay: 0ms !important;
 }
 
-@keyframes glitchClip {
-    0%   { clip-path: inset(40% 0 61% 0); transform: translate(-2px, 2px); }
-    20%  { clip-path: inset(92% 0 1% 0);  transform: translate(2px, -1px); }
-    40%  { clip-path: inset(43% 0 1% 0);  transform: translate(-1px, 3px); }
-    60%  { clip-path: inset(25% 0 58% 0); transform: translate(3px, -2px); }
-    80%  { clip-path: inset(54% 0 7% 0);  transform: translate(-3px, 1px); }
-    100% { clip-path: inset(58% 0 43% 0); transform: translate(1px, -3px); }
-}
-
 @keyframes textGlitch {
     0%, 90%, 100% { text-shadow: none; opacity: 1; }
     92% { text-shadow: -2px 0 #ff0040, 2px 0 #0ff; opacity: 0.9; }
     94% { text-shadow: 2px 0 #ff0040, -2px 0 #0ff; opacity: 1; }
     96% { text-shadow: -1px 0 #ff0040, 1px 0 #0ff; opacity: 0.95; }
     98% { text-shadow: 1px 0 #ff0040, -1px 0 #0ff; opacity: 1; }
-}
-
-@keyframes retroFlicker {
-    0%, 19.999%, 22%, 62.999%, 64%, 64.999%, 70%, 100% { opacity: 1; }
-    20%, 21.999%, 63%, 63.999%, 65%, 69.999% { opacity: 0.5; }
 }
 
 .top-loading-bar {
@@ -437,17 +412,9 @@ body.experimental-motion-freeze *::after {
     flex-direction: column;
     align-items: center;
     gap: 14px;
-    /* Top padding clears the absolutely-positioned header (top:20px, ~60px tall)
-       plus breathing room; bottom padding keeps content above the absolute footer. */
     padding: 120px 20px 80px;
-    /* Explicit width is required: #content is a flex child of body (body is
-       display:flex centered), so without an explicit width here the container
-       collapses to the intrinsic width of the skeleton elements — producing
-       the narrow-column bug. */
     width: min(900px, calc(100vw - 40px));
     max-width: min(900px, calc(100vw - 40px));
-    /* Cap vertical reach so the skeleton never pushes under the footer on
-       shorter viewports. */
     max-height: calc(100vh - 160px);
     overflow: hidden;
     margin: 0 auto;
@@ -480,7 +447,6 @@ body.experimental-motion-freeze *::after {
     100% { transform: translateX(100%); }
 }
 
-/* Projects skeleton — 2-column card grid mirroring the real projects layout */
 .content-skeleton.is-projects {
     width: min(1100px, calc(100vw - 40px));
     max-width: min(1100px, calc(100vw - 40px));
@@ -513,7 +479,6 @@ body.experimental-motion-freeze *::after {
 .skeleton-card .skeleton-line.long   { width: 90%; }
 .skeleton-card .skeleton-line.medium { width: 70%; }
 
-/* About skeleton — avatar + paragraph block */
 .content-skeleton.is-about {
     width: min(760px, calc(100vw - 40px));
     max-width: min(760px, calc(100vw - 40px));
@@ -537,7 +502,6 @@ body.experimental-motion-freeze *::after {
     animation: shimmer 1.4s ease-in-out infinite;
 }
 
-/* Resume skeleton — bullet rows */
 .content-skeleton.is-resume {
     width: min(820px, calc(100vw - 40px));
     max-width: min(820px, calc(100vw - 40px));
@@ -571,7 +535,6 @@ body.experimental-motion-freeze *::after {
     animation: shimmer 1.4s ease-in-out infinite;
 }
 
-/* Home skeleton — centered hero block */
 .content-skeleton.is-home {
     width: min(720px, calc(100vw - 40px));
     max-width: min(720px, calc(100vw - 40px));
@@ -665,33 +628,9 @@ body.experimental-motion-freeze *::after {
     box-shadow: 0 0 10px 5px rgba(0, 0, 0, 0.5);
 }
 
-/* ======== CONTENT & TYPOGRAPHY ======== */
-
 #content.transitioning {
     will-change: transform, opacity, filter;
     pointer-events: none;
-}
-
-.offline-message {
-    display: none;
-    position: fixed;
-    top: 20%;
-    left: 0;
-    width: 100%;
-    background-color: var(--s-overlay-bg);
-    color: var(--s-fg);
-    padding: 15px;
-    text-align: center;
-    font-size: 18px;
-    z-index: 1000;
-    backdrop-filter: blur(8px);
-    border-bottom: 1px solid var(--s-border-subtle);
-}
-@media only screen and (max-width: 600px) {
-    .offline-message { font-size: 14px; padding: 10px; }
-}
-@media only screen and (min-width: 601px) and (max-width: 1024px) {
-    .offline-message { font-size: 16px; }
 }
 
 .animated-text {
@@ -856,7 +795,6 @@ body.experimental-audio-viz #animationCanvas {
     opacity: 0 !important;
 }
 
-/* ----- Zen Mode: hide everything but the starfield ----- */
 body.experimental-zen-mode header,
 body.experimental-zen-mode .help-button,
 body.experimental-zen-mode .section-indicator,
@@ -872,15 +810,11 @@ body.experimental-zen-mode .cursor-dot-outline {
     transition: opacity 0.5s ease;
 }
 
-/* The command palette is moved to <body>, so it survives the header hide.
-   Keep it interactable while open so the user can still toggle Zen off. */
 body.experimental-zen-mode .command-palette.is-open {
     opacity: 1 !important;
     pointer-events: auto !important;
 }
 
-/* Stars stay visible — that's the whole point of Zen mode.
-   But if the audio visualizer is also on, let it take over the background. */
 body.experimental-zen-mode:not(.experimental-audio-viz) #animationCanvas {
     opacity: 1 !important;
 }
@@ -971,8 +905,6 @@ body.experimental-zen-mode:not(.experimental-audio-viz) #animationCanvas {
         padding: 15px 0;
     }
 }
-
-/* ======== HEADER & NAVIGATION ======== */
 
 header {
     position: absolute;
@@ -1084,8 +1016,6 @@ header {
     transform-origin: left;
 }
 
-/* ======== COMMAND PALETTE ======== */
-
 header.command-palette-open {
     width: min(920px, calc(100vw - 30px));
     padding: 0;
@@ -1155,9 +1085,6 @@ header.command-palette-open {
     transform: translate(-50%, 0);
 }
 
-/* Item entrance is driven entirely by GSAP in showCommandPalette so item
-   fades are perfectly synced with the container morph. */
-
 .command-palette-search {
     display: grid;
     grid-template-columns: 24px minmax(0, 1fr) 34px;
@@ -1179,8 +1106,6 @@ header.command-palette-open {
     transition: color 0.3s ease;
 }
 
-/* Idle pulse on the terminal icon when the input is empty — draws attention
-   to the search field without being distracting once the user engages. */
 .command-palette-search:has(#commandPaletteInput:placeholder-shown) i {
     animation: paletteIconPulse 2.4s ease-in-out infinite;
 }
@@ -1267,8 +1192,6 @@ body.light-theme .command-palette-search:has(#commandPaletteInput:placeholder-sh
     transition: border-color 0.2s ease, transform 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
 }
 
-/* Left accent bar that slides in on hover/focus — mirrors the nav-link
-   underline pattern for visual consistency with the site's style. */
 .command-item::before {
     content: '';
     position: absolute;
@@ -1475,9 +1398,6 @@ body.light-theme .palette-button[aria-expanded="true"] {
         box-sizing: border-box;
     }
 
-    /* Use flex `gap` instead of `margin-right` so the hidden palette button
-       contributes ZERO spacing — eliminates the perceived gap on the right
-       side of the nav bar on mobile/tablet. */
     .menu-bar > ul {
         gap: 14px;
     }
@@ -1516,8 +1436,6 @@ body.light-theme .palette-button[aria-expanded="true"] {
 body.is-mobile .palette-button-container {
     display: none !important;
 }
-
-/* ======== MODAL & SHORTCUTS ======== */
 
 .help-button {
     background-color: var(--s-header-bg);
@@ -1620,9 +1538,6 @@ body.is-mobile .palette-button-container {
     transition: color 0.2s ease;
 }
 
-/* `.close-modal:hover` rotation + red color is defined later in the file
-   with `!important`, so we don't repeat the hover here. */
-
 .modal-container {
     display: flex;
     flex-direction: column;
@@ -1696,13 +1611,6 @@ body.is-mobile .palette-button-container {
     to { opacity: 1; transform: translateY(0); }
 }
 
-/* =========================================================================
-   INFO MODAL — About / Keyboard / Terminal / Client tabs
-   Refined-polish redesign. Single source of truth for everything inside
-   the .shortcuts-modal tab panes. Light-theme overrides at the bottom of
-   the section, not inlined.
-   ========================================================================= */
-
 .about-section {
     display: flex;
     flex-direction: column;
@@ -1711,10 +1619,6 @@ body.is-mobile .palette-button-container {
     text-align: center;
 }
 
-/* ----- About hero (emblem + title) -----
-   Vertical layout for a calmer, less-cluttered look. The single emblem ring
-   gently breathes around the favicon — no decorative grid, no eyebrow, no
-   stacked metadata. */
 .about-hero {
     display: flex;
     flex-direction: column;
@@ -1826,7 +1730,6 @@ body.is-mobile .palette-button-container {
     color: var(--s-fg-secondary);
 }
 
-/* ----- Single condensed info line (replaces the meta grid + chips) ----- */
 .about-info-line {
     margin: 0;
     font-family: var(--s-font-mono);
@@ -1844,7 +1747,6 @@ body.is-mobile .palette-button-container {
     color: rgba(255, 255, 255, 0.22);
 }
 
-/* ----- Made-with line ----- */
 .made-with {
     font-size: 13px;
     color: var(--s-fg-secondary);
@@ -1856,7 +1758,6 @@ body.is-mobile .palette-button-container {
     padding-top: 12px;
     border-top: 1px dashed rgba(255, 255, 255, 0.10);
 }
-/* Element-agnostic: /lib/icon-svg.js swaps the <i> for an <svg>. */
 .made-with .heart .fa-heart {
     color: #e74c3c;
     display: inline-block;
@@ -1879,7 +1780,6 @@ body.is-mobile .palette-button-container {
     animation-duration: 2s;
 }
 
-/* ----- Keyboard tab: grouped sections + key caps ----- */
 .shortcuts-section {
     margin-bottom: 16px;
 }
@@ -1955,7 +1855,6 @@ body.is-mobile .palette-button-container {
     letter-spacing: 0.4px;
 }
 
-/* ----- Terminal tab ----- */
 .terminal-info, .client-info {
     display: flex;
     flex-direction: column;
@@ -2006,9 +1905,6 @@ body.is-mobile .palette-button-container {
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
 }
 
-/* Mini terminal preview shown at the top of the Terminal tab.
-   Linux/Unix-style chrome: title tab pinned to the LEFT, window controls
-   (minimize / maximize / close) on the RIGHT. No traffic-light dots. */
 .terminal-preview {
     border: 1px solid var(--s-modal-border);
     border-radius: 10px;
@@ -2123,8 +2019,6 @@ body.is-mobile .palette-button-container {
     text-shadow: 0 0 6px rgba(111, 220, 140, 0.35);
 }
 
-/* ----- Game tab ----- */
-
 .game-info {
     display: flex;
     flex-direction: column;
@@ -2155,8 +2049,6 @@ body.is-mobile .palette-button-container {
     font-size: 11px;
 }
 
-/* Chrome + tab + window controls mirror .terminal-preview-* exactly so
-   the Game and Terminal cards in the info modal feel like a matched set. */
 .game-preview {
     border: 1px solid var(--s-modal-border);
     border-radius: 10px;
@@ -2280,9 +2172,6 @@ body.is-mobile .palette-button-container {
     transform: scale(0.6);
     pointer-events: none;
 }
-/* Three hand-tuned polygon silhouettes — each rock has a different,
-   jagged shape that mirrors the in-game canvas asteroids (~10–13
-   vertices with angular jitter and the occasional spike). */
 .game-preview-asteroid--a { width: 30px; height: 30px; margin-left: -15px;
     animation: gamePreviewAsteroidLife 3.6s ease-out infinite; }
 .game-preview-asteroid--a .game-preview-asteroid-poly {
@@ -2419,7 +2308,6 @@ body.is-mobile .palette-button-container {
     .game-preview-hud-label { font-size: 7.5px; }
 }
 
-/* Pause motion when the user prefers reduced motion. */
 @media (prefers-reduced-motion: reduce) {
     .game-preview-star,
     .game-preview-asteroid,
@@ -2431,7 +2319,6 @@ body.is-mobile .palette-button-container {
     }
 }
 
-/* Light theme variant — borrow the same logic from terminal-preview. */
 body.light-theme .game-preview              { background: #f7f7f7; box-shadow: 0 6px 22px rgba(0, 0, 0, 0.10); }
 body.light-theme .game-preview-chrome       { background: linear-gradient(180deg, rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.02)); border-bottom-color: rgba(0, 0, 0, 0.10); }
 body.light-theme .game-preview-tab          { background: rgba(0, 0, 0, 0.05); border-color: rgba(0, 0, 0, 0.12); color: #1d1d1f; }
@@ -2443,7 +2330,6 @@ body.light-theme .game-preview-stage        { background: radial-gradient(ellips
 body.light-theme .game-info-sub             { color: var(--s-fg-tertiary); }
 body.light-theme .game-info-sub code        { background: rgba(0, 0, 0, 0.04); border-color: rgba(0, 0, 0, 0.10); color: #1d1d1f; }
 
-/* ----- Client tab ----- */
 .client-card {
     border: 1px solid var(--s-modal-border);
     border-radius: 12px;
@@ -2591,7 +2477,6 @@ body.light-theme .game-info-sub code        { background: rgba(0, 0, 0, 0.04); b
     font-variant-ligatures: none;
 }
 
-/* IPC-style log tags (systemd / journalctl flavor) */
 .client-logs .ipc-tag {
     display: inline-block;
     font-weight: 600;
@@ -2639,7 +2524,6 @@ body.light-theme .client-logs .ipc-link:hover {
     text-decoration-color: rgba(19, 78, 74, 0.9);
 }
 
-/* ----- Light-theme adjustments for the redesigned Info modal ----- */
 body.light-theme .about-hero {
     background: linear-gradient(180deg, rgba(0, 0, 0, 0.025), rgba(0, 0, 0, 0.005));
 }
@@ -2685,7 +2569,6 @@ body.light-theme .client-meta-grid          { border-top-color: rgba(0, 0, 0, 0.
         max-height: 80vh;
     }
 
-    /* Info button anchored to the bottom-right corner. */
     .help-button {
         width: 38px;
         height: 38px;
@@ -2696,7 +2579,6 @@ body.light-theme .client-meta-grid          { border-top-color: rgba(0, 0, 0, 0.
         font-size: 14px;
     }
 
-    /* About hero already uses a centered column layout — just trim padding on phones. */
     .about-hero          { padding: 18px 14px 14px; }
     .client-meta-grid    { grid-template-columns: 1fr 1fr; }
     .shortcuts-list      { grid-template-columns: 1fr; }
@@ -2711,14 +2593,11 @@ body.light-theme .client-meta-grid          { border-top-color: rgba(0, 0, 0, 0.
         top: 5px;
     }
 
-    /* The keyboard tab is desktop-only — phones don't have hardware shortcuts. */
     .tab-button[data-tab="keyboard"],
     #keyboard-tab {
         display: none !important;
     }
 }
-
-/* ======== MATRIX OVERLAY ======== */
 
 .matrix-overlay {
     position: fixed;
@@ -3020,8 +2899,6 @@ body.light-theme .client-meta-grid          { border-top-color: rgba(0, 0, 0, 0.
     }
 }
 
-/* ======== THEME TRANSITION ======== */
-
 #sunrise-overlay {
     position: fixed;
     top: 0;
@@ -3107,10 +2984,6 @@ body.theme-transitioning .cursor-dot,
 body.theme-transitioning .cursor-dot-outline {
     transition: none !important;
 }
-
-/* ======== LIGHT THEME: SITE-OWNED OVERRIDES ======== */
-/* Simple color swaps handled by --s-* custom properties above.
-   Only complex/structural overrides remain here. */
 
 body.light-theme.cursor-hover .cursor-dot-outline {
     width: 48px;
@@ -3275,10 +3148,6 @@ body.light-theme .countdown {
     border-color: rgba(0, 0, 0, 0.30);
     text-shadow: none;
 }
-
-/* ======== LIGHT THEME: WORKER-SERVED CONTENT ======== */
-/* These overrides use !important to override inline <style> blocks
-   served by the Cloudflare Worker. Do NOT remove !important here. */
 
 body.light-theme #content a {
     color: #111 !important;
@@ -3717,7 +3586,6 @@ body.light-theme .tagline {
         display: none;
     }
 
-    /* Smaller phones — same corner-paired pattern, slightly smaller circle. */
     .help-button {
         width: 34px;
         height: 34px;
@@ -3820,8 +3688,6 @@ body.light-theme .tagline {
     perspective: 1200px;
     transform-style: preserve-3d;
 }
-
-/* ======== PRELOADER ======== */
 
 #preloader {
     position: fixed;
@@ -3987,8 +3853,6 @@ body.light-theme .preloader-particle { background: rgba(0,0,0,0.2); }
     .preloader-progress-pct { font-size: 7px; }
 }
 
-/* ======== SLIDE TRANSITIONS ======== */
-
 .slide-out-up { animation: slideOutUp 0.42s cubic-bezier(0.55, 0, 0.7, 0.2) forwards; }
 .slide-out-down { animation: slideOutDown 0.42s cubic-bezier(0.55, 0, 0.7, 0.2) forwards; }
 .slide-out-left { animation: slideOutLeft 0.42s cubic-bezier(0.55, 0, 0.7, 0.2) forwards; }
@@ -4079,8 +3943,6 @@ body.light-theme .preloader-particle { background: rgba(0,0,0,0.2); }
     100% { transform: perspective(1200px) translateX(0) rotateY(0deg) scale(1); opacity: 1; filter: blur(0px); }
 }
 
-/* ======== ACCESSIBILITY ======== */
-
 button:focus:not(:focus-visible),
 a:focus:not(:focus-visible),
 .tab-button:focus:not(:focus-visible),
@@ -4093,8 +3955,6 @@ a:focus:not(:focus-visible),
     outline: 2px solid var(--s-fg-muted);
     outline-offset: 2px;
 }
-
-/* ======== REDUCED MOTION ======== */
 
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
@@ -4109,34 +3969,6 @@ a:focus:not(:focus-visible),
     }
 }
 
-/* perf-lite was retired: the frosted look is now performant for everyone via
-   reduced blur radii + higher surface opacity + the removed mix-blend scanline,
-   so there is no longer a de-frosted fallback mode. */
-
-
-/* ==========================================================================
-   DEGRADED-CAPABILITY LAYER
-   --------------------------------------------------------------------------
-   Everything below keeps the site usable when something the main experience
-   assumes is missing: scripting, an engine new enough to parse the app, the
-   section worker, WebGL, or a compositor fast enough for the effects.
-
-   `html.no-js` is set in the markup and only cleared by the boot probe in
-   <head> when the browser passes a capability check, so it means "the app is
-   not going to run here" — whether that is because scripting is disabled or
-   because the engine is too old. Both get the same treatment.
-   ========================================================================== */
-
-/* ---- Preloader escape hatch ---------------------------------------------
-   The preloader is removed by the animation timeline at ~4.2s. If that
-   timeline never runs — a library failed to load, an inline script threw, a
-   browser choked on the syntax — the overlay used to sit there permanently
-   and the site was a black rectangle. A pure-CSS timer now clears it no
-   matter what happens in JavaScript: the animation is declarative, so it
-   cannot be prevented by a script that is already dead.
-
-   9s is comfortably past the 4.2s the real timeline needs, so a healthy page
-   never reaches it. */
 @keyframes preloaderFailsafe {
     to { opacity: 0; visibility: hidden; pointer-events: none; }
 }
@@ -4145,23 +3977,12 @@ a:focus:not(:focus-visible),
 }
 html.no-js #preloader { display: none !important; }
 
-/* ---- Chrome that only exists once scripted -------------------------------
-   The header starts invisible — `.menu-bar` at opacity 0, and every `<li>`
-   inside it at opacity 0 as well — and is revealed by the GSAP entrance
-   animation adding `.animate-menu-bar` / `.animate-menu-item`. With no script
-   to add those classes, the navigation was drawn as an empty bordered box:
-   present, focusable, completely invisible. Both levels have to be restored,
-   not just the outer one. */
 html.no-js .menu-bar,
 html.no-js .menu-bar > ul > li {
     opacity: 1;
     transform: none;
 }
 
-/* Second line of defence for the scripted path: if the header entrance
-   animation never runs, reveal the navigation anyway. Only `opacity` is
-   forced — touching `transform` here would fight GSAP's inline transform on a
-   healthy page. */
 @keyframes menuBarFailsafe { to { opacity: 1; } }
 .menu-bar,
 .menu-bar > ul > li { animation: menuBarFailsafe 300ms linear 6s forwards; }
@@ -4185,9 +4006,6 @@ html.no-js .vortex-cube-layer {
     display: none !important;
 }
 
-/* The app's shell is a non-scrolling, vertically centred viewport because it
-   swaps one section at a time. The static mirror is a normal document and has
-   to scroll like one. */
 html.no-js,
 html.no-js body {
     overflow: auto;
@@ -4206,7 +4024,6 @@ html.no-js footer {
     margin-top: 48px;
 }
 
-/* ---- Static mirror ------------------------------------------------------- */
 .static-mirror {
     display: flex;
     flex-direction: column;
@@ -4216,10 +4033,6 @@ html.no-js footer {
     margin: 0 auto;
 }
 
-/* Pure-CSS routing. Only the section named by the URL fragment is shown;
-   `#home` is the default because it sits last in source order (so the
-   general-sibling rule below can reach it) and is pulled to the top with
-   `order`. No script participates in this at any point. */
 .static-section {
     display: none;
     width: 100%;
@@ -4317,17 +4130,12 @@ html.no-js footer {
     transform: translateY(-3px);
     text-decoration: none;
 }
-/* Inline <svg>, not a masked box and not a glyph: this branch has to render
-   on engines that predate CSS masking, and `fill: currentColor` inherits the
-   link colour in every one of them. */
 .static-icon {
     width: 22px;
     height: 22px;
     fill: currentColor;
 }
 
-/* The mirror sections again, but as the scripted path renders them: injected
-   on their own into #content, so the :target routing no longer applies. */
 .static-section-rendered { display: block; width: 100%; }
 .static-section-rendered h1 { margin: 0 0 10px; }
 .static-section-rendered p { margin: 0 0 12px; line-height: 1.65; }
@@ -4352,7 +4160,6 @@ html.no-js footer {
     color: var(--s-fg-faint);
     max-width: 44ch;
 }
-/* Only worth saying when it is actually true. */
 html.js .static-note { display: none; }
 
 @media (max-width: 600px) {
@@ -4360,12 +4167,6 @@ html.js .static-note { display: none; }
     .static-section h1 { font-size: 2em; }
 }
 
-/* ---- Pure-CSS sky --------------------------------------------------------
-   The WebGL starfield needs WebGL; the canvas starfield needs scripting. This
-   one needs neither — three composited layers of tiled radial gradients
-   drifting at different rates, which is enough parallax to read as depth and
-   cheap enough to run on hardware that would struggle with either of the
-   others. It only appears when the other two cannot. */
 .static-sky {
     display: none;
     position: fixed;
@@ -4382,9 +4183,6 @@ html.js .static-note { display: none; }
 }
 html.no-js .static-sky { display: block; }
 
-/* Two star fields. Each is taller than the viewport and translated by exactly
-   one background tile, so the loop is seamless with no JavaScript bookkeeping
-   and no reflow — only a compositor transform. */
 .static-sky::before,
 .static-sky::after {
     content: '';
@@ -4397,7 +4195,6 @@ html.no-js .static-sky { display: block; }
     will-change: transform;
 }
 
-/* Far field: many small, dim stars, drifting slowly. */
 .static-sky::before {
     background-image:
         radial-gradient(1px 1px at 24px 38px, rgba(255,255,255,0.55), transparent),
@@ -4412,8 +4209,6 @@ html.no-js .static-sky { display: block; }
     animation: skyDriftFar 150s linear infinite;
 }
 
-/* Near field: fewer, brighter stars with a soft halo, drifting faster, and
-   breathing in and out so the sky is never completely static. */
 .static-sky::after {
     background-image:
         radial-gradient(2px 2px at 58px 74px, rgba(255,255,255,0.95), transparent),
@@ -4447,3 +4242,288 @@ body.light-theme .static-sky::after { filter: invert(1); opacity: 0.35; }
     .static-sky::after { animation: none !important; }
     .static-section { animation: none !important; }
 }
+
+.sr-toast-layer {
+    position: fixed;
+    top: 84px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 2147483645;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    width: min(540px, calc(100vw - 28px));
+    pointer-events: none;
+    contain: layout style;
+}
+
+body.cli-overlay-open .sr-toast-layer { top: 68px; }
+
+@media (max-width: 640px) {
+    .sr-toast-layer {
+        top: 72px;
+        gap: 8px;
+        width: calc(100vw - 20px);
+    }
+}
+
+.sr-toast {
+    position: relative;
+    box-sizing: border-box;
+    width: 100%;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: start;
+    column-gap: 12px;
+    padding: 12px 12px 13px 14px;
+    border-radius: 14px;
+    background: rgba(10, 10, 10, 0.9);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: var(--s-fg, #fff);
+    font-family: var(--s-font-code, 'JetBrains Mono', monospace);
+    text-align: left;
+    overflow: hidden;
+    pointer-events: auto;
+    box-shadow:
+        0 0 0 1px rgba(255, 255, 255, 0.03),
+        0 18px 48px rgba(0, 0, 0, 0.55),
+        0 0 26px rgba(255, 255, 255, 0.06);
+    backdrop-filter: blur(9px) saturate(140%);
+    -webkit-backdrop-filter: blur(9px) saturate(140%);
+    opacity: 0;
+    transform: translateY(-14px) scale(0.97);
+    transition:
+        opacity 240ms var(--s-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+        transform 340ms var(--s-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.sr-toast.is-visible { opacity: 1; transform: translateY(0) scale(1); }
+.sr-toast.is-leaving { opacity: 0; transform: translateY(-10px) scale(0.985); }
+
+@keyframes srToastBump {
+    0%   { transform: translateY(0) scale(1); }
+    38%  { transform: translateY(0) scale(1.022); }
+    100% { transform: translateY(0) scale(1); }
+}
+.sr-toast.is-bumping { animation: srToastBump 380ms var(--s-ease-out, cubic-bezier(0.16, 1, 0.3, 1)); }
+
+.sr-toast--success { border-color: rgba(255, 255, 255, 0.24); }
+.sr-toast--warn {
+    border-color: rgba(255, 255, 255, 0.34);
+    background: rgba(14, 14, 14, 0.93);
+}
+.sr-toast--error {
+    border-color: rgba(255, 255, 255, 0.5);
+    background: rgba(16, 16, 16, 0.95);
+    box-shadow:
+        0 0 0 1px rgba(255, 255, 255, 0.06),
+        0 18px 52px rgba(0, 0, 0, 0.62),
+        0 0 34px rgba(255, 255, 255, 0.12);
+}
+
+.sr-toast__glyph {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    margin-top: 1px;
+    flex: none;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(255, 255, 255, 0.05);
+    color: rgba(255, 255, 255, 0.9);
+}
+.sr-toast__glyph svg { width: 15px; height: 15px; display: block; }
+.sr-toast--warn .sr-toast__glyph {
+    border-color: rgba(255, 255, 255, 0.45);
+    background: rgba(255, 255, 255, 0.1);
+}
+.sr-toast--error .sr-toast__glyph {
+    border-color: transparent;
+    background: rgba(255, 255, 255, 0.92);
+    color: #0a0a0a;
+}
+
+.sr-toast__body { min-width: 0; }
+.sr-toast__title {
+    margin: 0;
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    line-height: 1.35;
+    color: var(--s-fg, #fff);
+}
+.sr-toast__msg {
+    margin: 3px 0 0;
+    font-size: 12.5px;
+    line-height: 1.55;
+    letter-spacing: 0.015em;
+    color: var(--s-fg-secondary, #ccc);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.sr-toast__title + .sr-toast__msg { margin-top: 4px; }
+.sr-toast__hint {
+    margin: 6px 0 0;
+    font-size: 11px;
+    line-height: 1.5;
+    letter-spacing: 0.02em;
+    color: var(--s-fg-dim, rgba(255, 255, 255, 0.4));
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.sr-toast--bare .sr-toast__msg {
+    color: var(--s-fg, #fff);
+    font-size: 13px;
+}
+
+.sr-toast__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}
+.sr-toast__action {
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--s-fg, #fff);
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    border-radius: 999px;
+    padding: 6px 13px;
+    cursor: pointer;
+    transition:
+        background-color var(--s-dur-fast, 0.15s) var(--s-ease, ease),
+        border-color var(--s-dur-fast, 0.15s) var(--s-ease, ease),
+        transform var(--s-dur-fast, 0.15s) var(--s-ease, ease);
+}
+.sr-toast__action:hover {
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(255, 255, 255, 0.5);
+}
+.sr-toast__action:active { transform: translateY(1px); }
+.sr-toast__action[disabled] { opacity: 0.45; cursor: default; }
+
+.sr-toast__aside {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 1px;
+}
+.sr-toast__count {
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    color: var(--s-fg-muted, rgba(255, 255, 255, 0.6));
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 999px;
+    padding: 1px 7px;
+    white-space: nowrap;
+}
+.sr-toast__close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    flex: none;
+    padding: 0;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--s-fg-dim, rgba(255, 255, 255, 0.4));
+    cursor: pointer;
+    transition:
+        color var(--s-dur-fast, 0.15s) var(--s-ease, ease),
+        background-color var(--s-dur-fast, 0.15s) var(--s-ease, ease);
+}
+.sr-toast__close:hover {
+    color: var(--s-fg, #fff);
+    background: rgba(255, 255, 255, 0.1);
+}
+.sr-toast__close svg { width: 11px; height: 11px; display: block; }
+
+.sr-toast__timer {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    background: rgba(255, 255, 255, 0.3);
+    transform-origin: 0 50%;
+    transform: scaleX(1);
+    pointer-events: none;
+}
+.sr-toast__timer.is-running { animation: srToastTimer linear forwards; }
+@keyframes srToastTimer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+.sr-toast--error .sr-toast__timer { background: rgba(255, 255, 255, 0.5); }
+
+body.light-theme .sr-toast {
+    background: rgba(250, 250, 250, 0.94);
+    border-color: rgba(0, 0, 0, 0.14);
+    color: var(--s-fg, #111);
+    box-shadow:
+        0 0 0 1px rgba(0, 0, 0, 0.03),
+        0 18px 48px rgba(0, 0, 0, 0.16),
+        0 0 22px rgba(0, 0, 0, 0.05);
+}
+body.light-theme .sr-toast--warn {
+    border-color: rgba(0, 0, 0, 0.3);
+    background: rgba(248, 248, 248, 0.96);
+}
+body.light-theme .sr-toast--error {
+    border-color: rgba(0, 0, 0, 0.48);
+    background: rgba(246, 246, 246, 0.97);
+    box-shadow:
+        0 0 0 1px rgba(0, 0, 0, 0.06),
+        0 18px 52px rgba(0, 0, 0, 0.2);
+}
+body.light-theme .sr-toast__glyph {
+    border-color: rgba(0, 0, 0, 0.2);
+    background: rgba(0, 0, 0, 0.04);
+    color: rgba(0, 0, 0, 0.82);
+}
+body.light-theme .sr-toast--warn .sr-toast__glyph {
+    border-color: rgba(0, 0, 0, 0.42);
+    background: rgba(0, 0, 0, 0.07);
+}
+body.light-theme .sr-toast--error .sr-toast__glyph {
+    border-color: transparent;
+    background: rgba(0, 0, 0, 0.88);
+    color: #f7f7f7;
+}
+body.light-theme .sr-toast__action {
+    background: rgba(0, 0, 0, 0.05);
+    border-color: rgba(0, 0, 0, 0.22);
+}
+body.light-theme .sr-toast__action:hover {
+    background: rgba(0, 0, 0, 0.12);
+    border-color: rgba(0, 0, 0, 0.45);
+}
+body.light-theme .sr-toast__count { border-color: rgba(0, 0, 0, 0.16); }
+body.light-theme .sr-toast__close:hover { background: rgba(0, 0, 0, 0.08); }
+body.light-theme .sr-toast__timer { background: rgba(0, 0, 0, 0.28); }
+body.light-theme .sr-toast--error .sr-toast__timer { background: rgba(0, 0, 0, 0.45); }
+
+body.experimental-zen-mode .sr-toast-layer {
+    opacity: 1 !important;
+    pointer-events: none !important;
+}
+body.experimental-zen-mode .sr-toast { pointer-events: auto !important; }
+
+@media (prefers-reduced-motion: reduce) {
+    .sr-toast {
+        transition: opacity 120ms linear;
+        transform: none !important;
+    }
+    .sr-toast.is-bumping { animation: none; }
+    .sr-toast__timer.is-running { animation: none; transform: scaleX(1); }
+}
+
+html.no-js .sr-toast-layer { display: none !important; }

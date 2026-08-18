@@ -8,7 +8,6 @@
     --s-dur-slow: 0.6s;
 }
 
-/* ---- Crisper type on dark backgrounds (uniform, no layout impact) -------- */
 :where(html) {
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
@@ -19,13 +18,11 @@
     text-rendering: optimizeLegibility;
 }
 
-/* ---- Buttery, uniform theme switching (pages toggle .light-theme) -------- */
 :where(body) {
     transition: background-color var(--s-dur-slow) var(--s-ease),
                 color var(--s-dur-slow) var(--s-ease);
 }
 
-/* ---- Unified brand text selection — inverted + crisp --------------------- */
 ::selection {
     background: var(--s-fg, #fff);
     color: var(--s-bg, #000);
@@ -37,28 +34,21 @@
     text-shadow: none;
 }
 
-/* ---- Consistent caret in every text field ------------------------------- */
 :where(input, textarea, [contenteditable]) {
     caret-color: var(--s-fg, #fff);
 }
 
-/* ---- Uniform, accessible keyboard focus ring -----------------------------
-   The :focus-visible pseudo lives INSIDE :where() so the whole selector is
-   zero-specificity — any page that styles its own focus (index, Game, Matrix…)
-   wins regardless of load order; pages without one get this accessible ring. */
 :where(a, button, [role="button"], input, select, textarea, [tabindex]):where(:focus-visible) {
     outline: 2px solid var(--s-fg, #fff);
     outline-offset: 3px;
 }
 
-/* ---- Smooth hover tinting everywhere (zero-spec → never fights a page) --- */
 :where(a, button, [role="button"]) {
     transition: color var(--s-dur-fast) var(--s-ease),
                 background-color var(--s-dur-fast) var(--s-ease),
                 border-color var(--s-dur-fast) var(--s-ease);
 }
 
-/* ---- Honour reduced-motion uniformly ------------------------------------ */
 @media (prefers-reduced-motion: reduce) {
     :where(body),
     :where(a, button, [role="button"]) {

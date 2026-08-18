@@ -48,18 +48,12 @@ if (hostname === "is-a.dev" || hostname.endsWith(".is-a.dev")) {
   initializeFirebase();
 }
 
-
 const scalerMean = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 const scalerStd  = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
 
 let model = null;
 let modelPromise = null;
 
-/**
- * TF.js is loaded with `defer`, so window.tf may not exist yet if a signup
- * reaches the disposable check within the first moments of the page. Wait for
- * it instead of treating "not loaded yet" as a hard failure.
- */
 function whenTensorFlowReady(timeoutMs = 20000) {
   const ready = () => window.tf && typeof window.tf.loadLayersModel === 'function';
   if (ready()) return Promise.resolve(window.tf);
@@ -76,8 +70,6 @@ function whenTensorFlowReady(timeoutMs = 20000) {
 async function loadModel() {
   if (model) return model;
   if (!modelPromise) {
-    // Cache the in-flight load so concurrent checks share one fetch, and drop
-    // it again on failure so a later attempt can retry.
     modelPromise = (async () => {
       const tfjs = await whenTensorFlowReady();
       model = await tfjs.loadLayersModel('https://model.surya-ops.workers.dev/model.json');
@@ -193,10 +185,6 @@ async function checkDisposable(email) {
         return true;
       }
     } catch (error) {
-      // debounce.io already cleared this address above; the model is only a
-      // refinement on top of that verdict. If it cannot run — TF.js blocked,
-      // model host down, network blip — keep the verdict we have instead of
-      // rejecting a legitimate signup.
     }
   }
   return false;
@@ -274,7 +262,6 @@ function startLoader(button) {
   };
 }
 
-/* ── Full-screen processing overlay for heavy ops ── */
 function showProcessingOverlay(msg) {
   let overlay = document.getElementById('processing-overlay');
   if (!overlay) {
@@ -315,7 +302,6 @@ function solveCaptcha() {
         })
         .then(data => {
           loader.stop();
-          // btoa() throws on characters outside Latin-1 — encode to UTF-8 bytes first.
           captchaImage.src = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(data.image)));
           captchaToken = data.token;
         })
@@ -386,8 +372,6 @@ function solveCaptcha() {
       reject(new Error("User closed captcha"));
     };
 
-    // Property assignment (not addEventListener) so repeated captcha prompts
-    // don't stack handlers and fire multiple verify requests per Enter press.
     captchaInput.onkeydown = function(e) {
       if (e.key === "Enter") {
         verifyBtn.click();
@@ -639,8 +623,6 @@ async function fetchEncryptionKeys() {
   }
 }
 
-// The decryption code is never persisted. Purge anything an earlier build
-// stored so returning visitors don't keep a plaintext copy on disk.
 document.addEventListener("DOMContentLoaded", function() {
   localStorage.removeItem("Key");
 });

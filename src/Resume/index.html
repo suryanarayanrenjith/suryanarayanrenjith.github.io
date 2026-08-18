@@ -2,18 +2,11 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-    <!-- Storage that cannot throw. Must run before anything that reads it. -->
     <script src="/lib/safe-storage.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
   <meta http-equiv="X-Content-Type-Options" content="nosniff">
-  <!-- Not `no-referrer`: that stripped the Referer header from every request
-       this page makes, so model.surya-ops.workers.dev rejected the TF.js model
-       fetch with 403 and every Gmail signup was misclassified as disposable.
-       This policy still never leaks the path cross-origin — only the bare
-       origin, which the worker already receives via the CORS Origin header. -->
   <meta name="referrer" content="strict-origin-when-cross-origin">
 
-  <!-- Analytics -->
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-0QSEZ9VSPZ"></script>
   <script>
   window.dataLayer = window.dataLayer || [];
@@ -24,17 +17,14 @@
 
   <title>Secure Resume Access</title>
 
-  <!-- Seamless cross-page navigation: instant prefetch + cross-document view transitions -->
   <style>@view-transition{navigation:auto}@media (prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(root),::view-transition-new(root){animation:none!important}}</style>
   <script defer src="/lib/instant-nav.js"></script>
 
-  <!-- Preconnect -->
   <link rel="preconnect" href="https://surya-api.vercel.app" crossorigin>
   <link rel="preconnect" href="https://model.surya-ops.workers.dev" crossorigin>
   <link rel="preconnect" href="https://surya-verify.vercel.app" crossorigin>
   <link rel="preconnect" href="https://img.surya-ops.workers.dev" crossorigin>
 
-  <!-- Pre-blocker: preserve form input interactions before blocker.js locks down -->
   <script>
   (function(){
     var s='input,textarea,select,[contenteditable]';
@@ -53,15 +43,11 @@
   })();
   </script>
 
-  <!-- Dependencies (self-hosted from npm — see scripts/vendor.mjs) -->
   <script src="/vendor/firebase-app-compat.min.js"></script>
   <script src="/vendor/firebase-auth-compat.min.js"></script>
   <script src="/vendor/firebase-firestore-compat.min.js"></script>
   <script src="/vendor/crypto-js.min.js"></script>
-  <!-- Deferred: script.js waits for window.tf before the disposable-email
-       check runs, so this never blocks first paint. -->
   <script defer src="/vendor/tfjs.min.js"></script>
-  <!-- Guard against Brave SES lockdown conflicting with TF.js -->
   <script>
   (function(){
     var origDP = Object.defineProperty;
@@ -150,7 +136,6 @@
   });
   </script>
 
-  <!-- Favicon -->
   <link rel="apple-touch-icon" sizes="180x180" href="/assets/favicon/apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon/favicon-32x32.png">
   <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon/favicon-16x16.png">
@@ -197,7 +182,6 @@
 
   <noscript><style>#preloader{display:none}</style></noscript>
 
-  <!-- Auth Choice -->
   <div class="container" id="auth-choice">
     <h1>Welcome to Secure Resume Access</h1>
     <button id="go-signup-btn">Sign Up</button>
@@ -205,7 +189,6 @@
     <p class="powered-by">Powered by surya.is-a.dev</p>
   </div>
 
-  <!-- Captcha Modal -->
   <div id="captcha-modal" class="captcha-modal" style="display:none;">
     <div class="captcha-modal-content">
       <span id="captcha-close-btn" class="captcha-close-btn">&times;</span>
@@ -222,7 +205,6 @@
     </div>
   </div>
 
-  <!-- Sign Up -->
   <div class="container" id="signup-container" style="display:none;">
     <h1>Sign Up</h1>
     <form autocomplete="on" onsubmit="return false">
@@ -241,7 +223,6 @@
     <p id="signup-message"></p>
   </div>
 
-  <!-- Sign In -->
   <div class="container" id="signin-container" style="display:none;">
     <h1>Sign In</h1>
     <form autocomplete="on" onsubmit="return false">
@@ -256,7 +237,6 @@
     <p id="signin-message"></p>
   </div>
 
-  <!-- Decryption -->
   <div class="container" id="decryption-container" style="display:none;">
     <h2><span id="greeting"></span>, <span id="user-email"></span>!</h2>
     <p>Your email is verified. Check the verification email for the decryption code to view the resume.</p>
@@ -269,7 +249,6 @@
     <button id="signout-btn" class="btn-secondary">Sign Out</button>
   </div>
 
-  <!-- Resume Viewer -->
   <div class="container" id="resume-container" style="display:none;">
     <button id="signout">Sign Out</button>
     <h2>Resume</h2>
@@ -278,7 +257,6 @@
 
   <button type="button" class="help-icon" id="help-toggle" title="Need Help?">?</button>
 
-  <!-- Help Modal -->
   <div id="help-modal" class="help-modal">
     <div class="help-modal-content">
       <button type="button" class="help-close" id="help-close">&times;</button>
@@ -322,7 +300,6 @@
   })();
   </script>
 
-  <!-- Greeting -->
   <script>
   document.addEventListener("DOMContentLoaded", function(){
     var h = new Date().getHours();
