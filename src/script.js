@@ -954,24 +954,24 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     const SHELL_PROFILES = {
-        near: { depthZ: 700,  countShare: 0.25, baseSize: 2.4, twinkleAmp: 0.30, sizeSpread: 0.9, tint: 0.75, flare: false, hyperBoost: 1.0, haltonOffset: 113, bright: 0.80, rate: 2.6 },
-        main: { depthZ: 1300, countShare: 0.55, baseSize: 4.2, twinkleAmp: 0.26, sizeSpread: 1.1, tint: 0.85, flare: false, hyperBoost: 1.8, haltonOffset: 0,   bright: 1.00, rate: 1.9 },
-        far:  { depthZ: 2400, countShare: 0.20, baseSize: 2.0, twinkleAmp: 0.18, sizeSpread: 0.7, tint: 0.55, flare: false, hyperBoost: 0.8, haltonOffset: 947, bright: 0.66, rate: 1.3 },
-        hero: { depthZ: 1900, countShare: 0,    baseSize: 15,  twinkleAmp: 0.14, sizeSpread: 0.6, tint: 1.00, flare: true,  hyperBoost: 4.0, haltonOffset: 73,  bright: 1.00, rate: 0.8, fixedCount: 60 }
+        near: { depthZ: 700,  countShare: 0.24, baseSize: 3.0, twinkleAmp: 0.30, sizeSpread: 0.55, tint: 0.35, ring: 0, hyperBoost: 1.0, haltonOffset: 113, bright: 0.92, rate: 0.9 },
+        main: { depthZ: 1300, countShare: 0.54, baseSize: 4.4, twinkleAmp: 0.26, sizeSpread: 0.60, tint: 0.40, ring: 0, hyperBoost: 1.8, haltonOffset: 0,   bright: 1.00, rate: 0.7 },
+        far:  { depthZ: 2400, countShare: 0.22, baseSize: 3.6, twinkleAmp: 0.20, sizeSpread: 0.45, tint: 0.25, ring: 0, hyperBoost: 0.8, haltonOffset: 947, bright: 0.60, rate: 0.5 },
+        hero: { depthZ: 1900, countShare: 0,    baseSize: 12,  twinkleAmp: 0.16, sizeSpread: 0.35, tint: 0.45, ring: 1, hyperBoost: 3.0, haltonOffset: 73,  bright: 1.00, rate: 0.35, fixedCount: 44 }
     };
 
     const STAR_TINTS = [
         [1.00, 1.00, 1.00],
-        [0.78, 0.86, 1.00],
-        [1.00, 0.90, 0.78],
-        [0.86, 0.90, 1.00]
+        [0.86, 0.92, 1.00],
+        [1.00, 0.95, 0.88],
+        [0.92, 0.95, 1.00]
     ];
 
     function pickTint() {
         const r = Math.random();
-        if (r < 0.62) return STAR_TINTS[0];
-        if (r < 0.78) return STAR_TINTS[1];
-        if (r < 0.90) return STAR_TINTS[2];
+        if (r < 0.70) return STAR_TINTS[0];
+        if (r < 0.84) return STAR_TINTS[1];
+        if (r < 0.93) return STAR_TINTS[2];
         return STAR_TINTS[3];
     }
 
@@ -1043,49 +1043,26 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
-    function makeStarTexture(withFlare) {
-        const size = 128;
+    function makeSquareTexture() {
+        const size = 64;
         const c = document.createElement('canvas');
         c.width = c.height = size;
         const g = c.getContext('2d');
-        const r = size / 2;
-        g.globalCompositeOperation = 'lighter';
-
-        if (withFlare) {
-            const spike = (angle, length, width, alpha) => {
-                g.save();
-                g.translate(r, r);
-                g.rotate(angle);
-                const grad = g.createLinearGradient(-length, 0, length, 0);
-                grad.addColorStop(0.00, 'rgba(255,255,255,0)');
-                grad.addColorStop(0.50, 'rgba(255,255,255,' + alpha + ')');
-                grad.addColorStop(1.00, 'rgba(255,255,255,0)');
-                g.fillStyle = grad;
-                g.fillRect(-length, -width / 2, length * 2, width);
-                g.restore();
-            };
-            spike(0, r * 0.94, 2.6, 0.42);
-            spike(Math.PI / 2, r * 0.94, 2.6, 0.42);
-            spike(Math.PI / 4, r * 0.5, 1.7, 0.16);
-            spike(-Math.PI / 4, r * 0.5, 1.7, 0.16);
-        }
-
-        const grad = g.createRadialGradient(r, r, 0, r, r, r);
-        grad.addColorStop(0.00, 'rgba(255,255,255,1)');
-        grad.addColorStop(0.14, 'rgba(255,255,255,0.94)');
-        grad.addColorStop(0.32, 'rgba(255,255,255,0.38)');
-        grad.addColorStop(0.60, 'rgba(255,255,255,0.09)');
-        grad.addColorStop(1.00, 'rgba(255,255,255,0)');
-        g.fillStyle = grad;
-        g.fillRect(0, 0, size, size);
-
+        const core = size * 0.34;
+        const off = (size - core) / 2;
+        g.fillStyle = 'rgba(255,255,255,0.20)';
+        g.fillRect(size * 0.22, size * 0.22, size * 0.56, size * 0.56);
+        g.fillStyle = 'rgba(255,255,255,1)';
+        g.fillRect(off, off, core, core);
         const tex = new THREE.CanvasTexture(c);
+        tex.magFilter = THREE.NearestFilter;
+        tex.minFilter = THREE.LinearFilter;
+        tex.generateMipmaps = false;
         tex.needsUpdate = true;
         return tex;
     }
 
-    const STAR_SPRITE = makeStarTexture(false);
-    const HERO_SPRITE = makeStarTexture(true);
+    const SQUARE_SPRITE = makeSquareTexture();
 
     const STAR_VERT = [
         'attribute float aSize;',
@@ -1101,26 +1078,38 @@ document.addEventListener("DOMContentLoaded", () => {
         'uniform float uTintMix;',
         'uniform vec3 uBase;',
         'varying float vAlpha;',
+        'varying float vSize;',
         'varying vec3 vColor;',
         'void main() {',
         '  vec4 mv = modelViewMatrix * vec4(position, 1.0);',
         '  float wave = sin(uTime * aRate + aPhase);',
         '  float depth = max(-mv.z, 1.0);',
-        '  float size = aSize * uSizeScale * (1.0 + uTwinkle * wave) * (uScale / depth);',
-        '  gl_PointSize = clamp(size, 0.75, 96.0);',
-        '  vAlpha = clamp(uOpacity * aAlpha * (0.74 + 0.26 * wave), 0.0, 1.0);',
+        '  float size = aSize * uSizeScale * (uScale / depth);',
+        '  gl_PointSize = clamp(size, 1.8, 96.0);',
+        '  vSize = gl_PointSize;',
+        '  float shimmer = 1.0 - uTwinkle + uTwinkle * (0.5 + 0.5 * wave);',
+        '  vAlpha = clamp(uOpacity * aAlpha * shimmer, 0.0, 1.0);',
         '  vColor = uBase * mix(vec3(1.0), aTint, uTintMix);',
         '  gl_Position = projectionMatrix * mv;',
         '}'
     ].join('\n');
 
     const STAR_FRAG = [
-        'uniform sampler2D uMap;',
+        'uniform float uRing;',
         'varying float vAlpha;',
+        'varying float vSize;',
         'varying vec3 vColor;',
         'void main() {',
-        '  vec4 tex = texture2D(uMap, gl_PointCoord);',
-        '  float a = tex.a * vAlpha;',
+        '  vec2 pc = gl_PointCoord * 2.0 - 1.0;',
+        '  float d = max(abs(pc.x), abs(pc.y));',
+        '  float aa = clamp(1.0 / max(vSize, 1.0), 0.02, 0.42);',
+        '  float core = 1.0 - smoothstep(0.42 - aa, 0.42 + aa, d);',
+        '  float halo = (1.0 - smoothstep(0.42, 1.0, d)) * 0.20;',
+        '  float ring = 0.0;',
+        '  if (uRing > 0.5) {',
+        '    ring = (1.0 - smoothstep(0.0, aa * 1.5, abs(d - 0.84))) * 0.45;',
+        '  }',
+        '  float a = clamp(core + halo + ring, 0.0, 1.0) * vAlpha;',
         '  if (a < 0.004) discard;',
         '  gl_FragColor = vec4(vColor, a);',
         '}'
@@ -1182,7 +1171,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!useStarShader) {
             return new THREE.PointsMaterial({
                 color: 0xffffff,
-                map: profile.flare ? HERO_SPRITE : STAR_SPRITE,
+                map: SQUARE_SPRITE,
                 size: profile.baseSize,
                 transparent: true,
                 opacity: 0.95 * profile.bright,
@@ -1193,13 +1182,13 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         return new THREE.ShaderMaterial({
             uniforms: {
-                uMap: { value: profile.flare ? HERO_SPRITE : STAR_SPRITE },
                 uTime: { value: 0 },
                 uScale: { value: currentPointScale() },
                 uSizeScale: { value: 1 },
                 uOpacity: { value: 0.95 * profile.bright },
                 uTwinkle: { value: profile.twinkleAmp },
                 uTintMix: { value: profile.tint },
+                uRing: { value: profile.ring || 0 },
                 uBase: { value: new THREE.Color(0xffffff) }
             },
             vertexShader: STAR_VERT,
@@ -1277,86 +1266,48 @@ document.addEventListener("DOMContentLoaded", () => {
 
     camera.position.z = 1000;
 
-    function makeNebulaTexture() {
-        const w = 256, h = 256;
-        const c = document.createElement('canvas');
-        c.width = w; c.height = h;
-        const g = c.getContext('2d');
-        g.globalCompositeOperation = 'lighter';
-        const clouds = [
-            ['58,84,165', 0.17], ['128,62,155', 0.13],
-            ['38,120,148', 0.11], ['170,102,58', 0.07],
-            ['70,96,180', 0.10]
-        ];
-        for (let i = 0; i < clouds.length; i++) {
-            const cx = w * Math.random();
-            const cy = h * Math.random();
-            const r = Math.max(w, h) * (0.22 + Math.random() * 0.34);
-            for (let ox = -1; ox <= 1; ox++) {
-                for (let oy = -1; oy <= 1; oy++) {
-                    const px = cx + ox * w;
-                    const py = cy + oy * h;
-                    if (px + r < 0 || px - r > w || py + r < 0 || py - r > h) continue;
-                    const grad = g.createRadialGradient(px, py, 0, px, py, r);
-                    grad.addColorStop(0.00, 'rgba(' + clouds[i][0] + ',' + clouds[i][1] + ')');
-                    grad.addColorStop(0.50, 'rgba(' + clouds[i][0] + ',' + (clouds[i][1] * 0.34) + ')');
-                    grad.addColorStop(1.00, 'rgba(' + clouds[i][0] + ',0)');
-                    g.fillStyle = grad;
-                    g.fillRect(0, 0, w, h);
-                }
-            }
-        }
-        const tex = new THREE.CanvasTexture(c);
-        tex.wrapS = THREE.RepeatWrapping;
-        tex.wrapT = THREE.RepeatWrapping;
-        tex.needsUpdate = true;
-        return tex;
-    }
-
-    const NEBULA_LAYERS = [
-        { depth: 3000, repeat: 1.0, opacity: 0.34, drift: 0.0000075, spin: 0.000004 },
-        { depth: 2400, repeat: 1.7, opacity: 0.19, drift: -0.0000135, spin: -0.0000075 }
-    ];
-
-    const nebulaGroup = new THREE.Group();
-    const nebulaPlanes = [];
-    (function buildNebula() {
-        const base = makeNebulaTexture();
+    const NEBULA_DEPTH = 3200;
+    const nebulaMesh = !useStarShader ? null : (function () {
         const tanV = Math.tan(THREE.MathUtils.degToRad(FOV_DEG / 2));
-        for (let i = 0; i < NEBULA_LAYERS.length; i++) {
-            const layer = NEBULA_LAYERS[i];
-            const tex = i === 0 ? base : base.clone();
-            tex.needsUpdate = true;
-            tex.repeat.set(layer.repeat, layer.repeat);
-            const height = 2 * layer.depth * tanV * 1.45;
-            const geo = new THREE.PlaneGeometry(height * 2.4, height);
-            const mat = new THREE.MeshBasicMaterial({
-                map: tex,
-                transparent: true,
-                opacity: layer.opacity,
-                blending: THREE.AdditiveBlending,
-                depthWrite: false,
-                depthTest: false,
-                side: THREE.FrontSide
-            });
-            const mesh = new THREE.Mesh(geo, mat);
-            mesh.position.z = -layer.depth;
-            mesh.renderOrder = -10 + i;
-            mesh.frustumCulled = false;
-            nebulaGroup.add(mesh);
-            nebulaPlanes.push({ mesh, mat, tex, layer });
-        }
-        camera.add(nebulaGroup);
+        const height = 2 * NEBULA_DEPTH * tanV * 1.6;
+        const geo = new THREE.PlaneGeometry(height * 2.6, height);
+        const mat = new THREE.ShaderMaterial({
+            uniforms: {
+                uOpacity: { value: 0.42 },
+                uTop: { value: new THREE.Color(0x0b0f1a) },
+                uBottom: { value: new THREE.Color(0x000000) }
+            },
+            vertexShader: [
+                "varying vec2 vUv;",
+                "void main() {",
+                "  vUv = uv;",
+                "  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);",
+                "}"
+            ].join(String.fromCharCode(10)),
+            fragmentShader: [
+                "uniform float uOpacity;",
+                "uniform vec3 uTop;",
+                "uniform vec3 uBottom;",
+                "varying vec2 vUv;",
+                "void main() {",
+                "  vec2 p = vUv - 0.5;",
+                "  float fall = 1.0 - smoothstep(0.0, 0.62, length(p * vec2(0.62, 1.0)));",
+                "  vec3 col = mix(uBottom, uTop, fall);",
+                "  gl_FragColor = vec4(col, fall * uOpacity);",
+                "}"
+            ].join(String.fromCharCode(10)),
+            transparent: true,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            depthTest: false
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.z = -NEBULA_DEPTH;
+        mesh.renderOrder = -10;
+        mesh.frustumCulled = false;
+        camera.add(mesh);
+        return mesh;
     })();
-
-    function updateNebula(time) {
-        for (let i = 0; i < nebulaPlanes.length; i++) {
-            const n = nebulaPlanes[i];
-            n.tex.offset.x = time * n.layer.drift + camera.position.x * 0.000018 * (i + 1);
-            n.tex.offset.y = time * n.layer.drift * 0.6 - camera.position.y * 0.000014 * (i + 1);
-            n.mesh.rotation.z = Math.sin(time * n.layer.spin) * 0.05;
-        }
-    }
 
     const METEOR_COUNT = 3;
     const METEOR_TRAIL = 26;
@@ -1434,13 +1385,13 @@ document.addEventListener("DOMContentLoaded", () => {
     const meteorMaterial = useStarShader
         ? new THREE.ShaderMaterial({
             uniforms: {
-                uMap: { value: HERO_SPRITE },
                 uTime: { value: 0 },
                 uScale: { value: currentPointScale() },
                 uSizeScale: { value: 1 },
                 uOpacity: { value: 1 },
                 uTwinkle: { value: 0 },
                 uTintMix: { value: 1 },
+                uRing: { value: 0 },
                 uBase: { value: new THREE.Color(0xffffff) }
             },
             vertexShader: STAR_VERT,
@@ -1549,10 +1500,9 @@ document.addEventListener("DOMContentLoaded", () => {
             meteorMaterial.needsUpdate = true;
         }
 
-        for (const n of nebulaPlanes) {
-            n.mat.blending = light ? THREE.NormalBlending : THREE.AdditiveBlending;
-            n.mat.opacity = light ? n.layer.opacity * 0.36 : n.layer.opacity;
-            n.mat.needsUpdate = true;
+        if (nebulaMesh) {
+            nebulaMesh.visible = !light;
+            nebulaMesh.material.uniforms.uOpacity.value = 0.42;
         }
 
         pointLight.color.setHex(light ? 0x222222 : 0xffffff);
@@ -1843,15 +1793,14 @@ document.addEventListener("DOMContentLoaded", () => {
         const breath = Math.sin(time * 0.27) * 0.5 + Math.sin(time * 0.11 + 1.7) * 0.24;
 
         for (const shell of fieldShells) {
-            const amp = shell.profile.twinkleAmp;
-            setShellUniform(shell, 'uSizeScale', 1 + breath * 0.05 + burstBoost * (0.9 + amp));
+            setShellUniform(shell, 'uSizeScale', 1 + burstBoost * 0.55);
             setShellUniform(shell, 'uOpacity', Math.min(1,
-                0.9 * shell.profile.bright + breath * 0.05 + burstBoost * 0.25));
+                0.92 * shell.profile.bright + breath * 0.05 + burstBoost * 0.2));
         }
 
-        const heroPulse = Math.sin(time * 0.9) * 0.5 + 0.5;
-        setShellUniform(heroShell, 'uSizeScale', 0.88 + heroPulse * 0.24 + burstBoost * 1.4);
-        setShellUniform(heroShell, 'uOpacity', Math.max(0.7, Math.min(1, 0.84 + heroPulse * 0.16)));
+        const heroPulse = Math.sin(time * 0.55) * 0.5 + 0.5;
+        setShellUniform(heroShell, 'uSizeScale', 1 + burstBoost * 0.7);
+        setShellUniform(heroShell, 'uOpacity', Math.max(0.72, Math.min(1, 0.82 + heroPulse * 0.18)));
     }
 
     function applyHyperModeStarGlow() {
@@ -1869,12 +1818,11 @@ document.addEventListener("DOMContentLoaded", () => {
         } else if (hyperGlowLevel > 0.001) {
             for (const shell of allShells) {
                 const u = shell.material.uniforms;
-                u.uSizeScale.value += hyperGlowLevel * shell.profile.hyperBoost * 0.16;
-                u.uOpacity.value = Math.min(1, u.uOpacity.value + hyperGlowLevel * 0.1);
+                u.uSizeScale.value += hyperGlowLevel * shell.profile.hyperBoost * 0.07;
+                u.uOpacity.value = Math.min(1, u.uOpacity.value + hyperGlowLevel * 0.14);
             }
-            for (const n of nebulaPlanes) {
-                const base = themeIsLight ? n.layer.opacity * 0.36 : n.layer.opacity;
-                n.mat.opacity = base * (1 + hyperGlowLevel * 0.55);
+            if (nebulaMesh) {
+                nebulaMesh.material.uniforms.uOpacity.value = 0.42 * (1 + hyperGlowLevel * 0.7);
             }
         }
 
@@ -2210,7 +2158,6 @@ document.addEventListener('keydown', (event) => {
             applyShockwaveEffect();
             applyTwinkleEffect();
             applyHyperModeStarGlow();
-            updateNebula(now);
             updateMeteors(dt, shaderClock);
 
             if (useStarShader) {

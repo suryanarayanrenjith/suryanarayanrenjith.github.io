@@ -4555,59 +4555,21 @@ document.addEventListener('DOMContentLoaded', function() {
             buildNebula();
         }
 
-        const DARK_COLORS  = ['255,255,255', '190,214,255', '255,226,196', '214,226,255'];
-        const LIGHT_COLORS = ['24,24,32', '38,46,78', '70,48,32', '30,34,52'];
+        const DARK_COLORS  = ['255,255,255', '214,228,255', '255,240,220', '228,236,255'];
+        const LIGHT_COLORS = ['20,20,26', '32,40,66', '58,42,28', '26,30,46'];
         function palette() { return isLight ? LIGHT_COLORS : DARK_COLORS; }
 
-        const SPRITE_BANDS = 4;
-        const BAND_RADIUS  = [6, 13, 20, 20];
-        const BAND_SIZE    = [7, 12, 17, 19];
-        let sprites = [];
+        const BAND_SIZE = [2, 3, 4, 6];
+        let starColors = [];
+        let haloColors = [];
+        let ringColor = '';
 
-        function buildSprites() {
-            sprites = [];
+        function buildStarPalette() {
             const colors = palette();
-            const core = isLight ? 0.85 : 1;
-            for (let c = 0; c < colors.length; c++) {
-                const row = [];
-                for (let b = 0; b < SPRITE_BANDS; b++) {
-                    const radius = BAND_RADIUS[b];
-                    const size = radius * 2;
-                    const off = document.createElement('canvas');
-                    off.width = off.height = size;
-                    const octx = off.getContext('2d');
-
-                    if (b === 3) {
-                        octx.globalCompositeOperation = 'lighter';
-                        for (let k = 0; k < 4; k++) {
-                            const angle = k < 2 ? (k * Math.PI / 2) : (Math.PI / 4 + (k - 2) * Math.PI / 2);
-                            const len   = k < 2 ? radius * 0.98 : radius * 0.52;
-                            const width = k < 2 ? 1.9 : 1.2;
-                            const alpha = (k < 2 ? 0.5 : 0.18) * core;
-                            octx.save();
-                            octx.translate(radius, radius);
-                            octx.rotate(angle);
-                            const sg = octx.createLinearGradient(-len, 0, len, 0);
-                            sg.addColorStop(0,   'rgba(' + colors[c] + ',0)');
-                            sg.addColorStop(0.5, 'rgba(' + colors[c] + ',' + alpha + ')');
-                            sg.addColorStop(1,   'rgba(' + colors[c] + ',0)');
-                            octx.fillStyle = sg;
-                            octx.fillRect(-len, -width / 2, len * 2, width);
-                            octx.restore();
-                        }
-                    }
-
-                    const g = octx.createRadialGradient(radius, radius, 0, radius, radius, radius);
-                    g.addColorStop(0,    'rgba(' + colors[c] + ',' + core + ')');
-                    g.addColorStop(0.18, 'rgba(' + colors[c] + ',' + (core * 0.55) + ')');
-                    g.addColorStop(0.45, 'rgba(' + colors[c] + ',' + (core * 0.14) + ')');
-                    g.addColorStop(1,    'rgba(' + colors[c] + ',0)');
-                    octx.fillStyle = g;
-                    octx.fillRect(0, 0, size, size);
-                    row.push(off);
-                }
-                sprites.push(row);
-            }
+            const core = isLight ? 0.92 : 1;
+            starColors = colors.map(function (c) { return 'rgba(' + c + ',' + core + ')'; });
+            haloColors = colors.map(function (c) { return 'rgba(' + c + ',' + (core * 0.22) + ')'; });
+            ringColor = 'rgba(' + colors[0] + ',' + (core * 0.3) + ')';
         }
 
         let vignette = null;
@@ -4637,43 +4599,14 @@ document.addEventListener('DOMContentLoaded', function() {
             off.width = w; off.height = h;
             const octx = off.getContext('2d');
 
-            const clouds = isLight
-                ? [['120,140,200', 0.10], ['170,130,190', 0.08], ['130,160,180', 0.06]]
-                : [['58,84,165', 0.17], ['128,62,155', 0.13], ['38,120,148', 0.11], ['170,102,58', 0.07]];
-
-            octx.globalCompositeOperation = isLight ? 'source-over' : 'lighter';
-
-            const bandAngle = -0.62 + Math.random() * 0.34;
-            octx.save();
-            octx.translate(w / 2, h / 2);
-            octx.rotate(bandAngle);
-            octx.scale(1, 0.24);
-            const bandR = Math.max(w, h) * 0.72;
-            const bandColor = isLight ? '140,150,205' : '150,170,225';
-            const bandAlpha = isLight ? 0.07 : 0.14;
-            const bg = octx.createRadialGradient(0, 0, 0, 0, 0, bandR);
-            bg.addColorStop(0,    'rgba(' + bandColor + ',' + bandAlpha + ')');
-            bg.addColorStop(0.45, 'rgba(' + bandColor + ',' + (bandAlpha * 0.5) + ')');
-            bg.addColorStop(1,    'rgba(' + bandColor + ',0)');
-            octx.fillStyle = bg;
-            octx.beginPath();
-            octx.arc(0, 0, bandR, 0, Math.PI * 2);
-            octx.fill();
-            octx.restore();
-
-            for (let i = 0; i < clouds.length; i++) {
-                const t = (Math.random() - 0.5) * 1.5;
-                const off1 = (Math.random() - 0.5) * 0.42;
-                const cx = w * (0.5 + Math.cos(bandAngle) * t * 0.5 - Math.sin(bandAngle) * off1 * 0.5);
-                const cy = h * (0.5 + Math.sin(bandAngle) * t * 0.5 + Math.cos(bandAngle) * off1 * 0.5);
-                const r  = Math.max(w, h) * (0.22 + Math.random() * 0.34);
-                const g = octx.createRadialGradient(cx, cy, 0, cx, cy, r);
-                g.addColorStop(0, 'rgba(' + clouds[i][0] + ',' + clouds[i][1] + ')');
-                g.addColorStop(0.55, 'rgba(' + clouds[i][0] + ',' + (clouds[i][1] * 0.35) + ')');
-                g.addColorStop(1, 'rgba(' + clouds[i][0] + ',0)');
-                octx.fillStyle = g;
-                octx.fillRect(0, 0, w, h);
-            }
+            const tint = isLight ? '90,100,130' : '150,165,205';
+            const peak = isLight ? 0.05 : 0.10;
+            const g = octx.createLinearGradient(0, h, w * 0.35, 0);
+            g.addColorStop(0.00, 'rgba(' + tint + ',0)');
+            g.addColorStop(0.45, 'rgba(' + tint + ',' + peak + ')');
+            g.addColorStop(1.00, 'rgba(' + tint + ',0)');
+            octx.fillStyle = g;
+            octx.fillRect(0, 0, w, h);
             nebula = off;
         }
 
@@ -4698,41 +4631,11 @@ document.addEventListener('DOMContentLoaded', function() {
             svx[i] = 0;
             svy[i] = 0;
             sPhase[i] = Math.random() * Math.PI * 2;
-            sTwinkle[i] = 0.4 + Math.random() * 1.5;
+            sTwinkle[i] = 0.3 + Math.random() * 0.9;
             sSize[i] = 0.35 + z * 1.9;
             const r = Math.random();
             sColor[i] = r < 0.62 ? 0 : (r < 0.78 ? 1 : (r < 0.9 ? 2 : 3));
             sFlare[i] = (z > 0.82 && Math.random() < 0.22) ? 1 : 0;
-        }
-
-        const FLOW = 10;
-        const flow = new Float32Array((FLOW + 1) * (FLOW + 1));
-        let flowSeed = Math.random() * 1000;
-
-        function reseedFlow(t) {
-            for (let gy = 0; gy <= FLOW; gy++) {
-                for (let gx = 0; gx <= FLOW; gx++) {
-                    const a =
-                        Math.sin(gx * 0.9 + t * 0.00013 + flowSeed) +
-                        Math.cos(gy * 0.7 - t * 0.00017 + flowSeed * 0.5);
-                    flow[gy * (FLOW + 1) + gx] = a * 1.6;
-                }
-            }
-        }
-
-        function flowAngle(x, y) {
-            const fx = (x / cssW) * FLOW;
-            const fy = (y / cssH) * FLOW;
-            let x0 = fx | 0, y0 = fy | 0;
-            if (x0 < 0) x0 = 0; else if (x0 > FLOW - 1) x0 = FLOW - 1;
-            if (y0 < 0) y0 = 0; else if (y0 > FLOW - 1) y0 = FLOW - 1;
-            const tx = fx - x0, ty = fy - y0;
-            const w = FLOW + 1;
-            const a00 = flow[y0 * w + x0],     a10 = flow[y0 * w + x0 + 1];
-            const a01 = flow[(y0 + 1) * w + x0], a11 = flow[(y0 + 1) * w + x0 + 1];
-            const top = a00 + (a10 - a00) * tx;
-            const bot = a01 + (a11 - a01) * tx;
-            return top + (bot - top) * ty;
         }
 
         const LINK_DIST = 108;
@@ -4809,7 +4712,7 @@ document.addEventListener('DOMContentLoaded', function() {
         });
         window.addEventListener('themeChanged', function (e) {
             isLight = !!(e.detail && e.detail.light);
-            buildSprites();
+            buildStarPalette();
             buildVignette();
             buildNebula();
         });
@@ -4842,9 +4745,8 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         measure();
-        buildSprites();
+        buildStarPalette();
         applyQuality();
-        reseedFlow(0);
 
         const FRAME_SAMPLES = 45;
         const frameTimes = new Float32Array(FRAME_SAMPLES);
@@ -4870,7 +4772,6 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         let lastTime = clock();
-        let flowTime = 0;
         let painted = false;
         let running = true;
 
@@ -4904,17 +4805,13 @@ document.addEventListener('DOMContentLoaded', function() {
             pointerX += (targetPX - pointerX) * 0.045;
             pointerY += (targetPY - pointerY) * 0.045;
 
-            if (now - flowTime > 2400) { flowTime = now; reseedFlow(now); }
-
             ctx.clearRect(0, 0, cssW, cssH);
 
             if (nebula) {
-                const drift = now * 0.00002;
-                const ox = Math.sin(drift) * 26 - pointerX * 14;
-                const oy = Math.cos(drift * 0.8) * 20 - pointerY * 10;
+                const ox = -pointerX * 10;
+                const oy = -pointerY * 8;
                 ctx.globalCompositeOperation = isLight ? 'source-over' : 'lighter';
-                ctx.globalAlpha = Math.min(1,
-                    (0.44 + Math.sin(now * 0.00011) * 0.10) * (1 + hyperLevel * 0.55));
+                ctx.globalAlpha = Math.min(1, 0.5 * (1 + hyperLevel * 0.5));
                 ctx.drawImage(nebula, ox - 40, oy - 40, cssW + 80, cssH + 80);
                 ctx.globalAlpha = 1;
             }
@@ -4924,13 +4821,12 @@ document.addEventListener('DOMContentLoaded', function() {
 
             const cx = cssW * 0.5, cy = cssH * 0.5;
 
+            const driftY = 0.16 * dt;
+            const driftX = Math.sin(now * 0.00004) * 0.05 * dt;
+
             for (let i = 0; i < count; i++) {
                 const z = sz[i];
-                const angle = flowAngle(sx[i], sy[i]);
-                const speed = (0.06 + z * 0.42) * dt;
-
-                svx[i] += Math.cos(angle) * speed * 0.06;
-                svy[i] += (Math.sin(angle) * speed * 0.06) + speed * 0.02;
+                const parallax = 0.28 + z * 1.25;
 
                 if (shockBoost) {
                     const dx = sx[i] - cx, dy = sy[i] - cy;
@@ -4951,13 +4847,13 @@ document.addEventListener('DOMContentLoaded', function() {
                     }
                 }
 
-                svx[i] *= Math.pow(0.93, dt);
-                svy[i] *= Math.pow(0.93, dt);
+                svx[i] *= Math.pow(0.9, dt);
+                svy[i] *= Math.pow(0.9, dt);
 
-                sx[i] += svx[i] + Math.cos(angle) * speed;
-                sy[i] += svy[i] + Math.sin(angle) * speed * 0.6 + speed * 0.35;
+                sx[i] += svx[i] + driftX * parallax;
+                sy[i] += svy[i] + driftY * parallax;
 
-                sPhase[i] += sTwinkle[i] * 0.014 * dt;
+                sPhase[i] += sTwinkle[i] * 0.008 * dt;
 
                 if (sy[i] > cssH + 30) { seedStar(i, false); sy[i] = -30; }
                 else if (sy[i] < -40) { sy[i] = cssH + 20; }
@@ -4980,7 +4876,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
                 ctx.globalCompositeOperation = 'source-over';
                 ctx.lineWidth = 1;
-                const linkRGB = isLight ? '30,34,52' : '190,214,255';
+                const linkRGB = isLight ? '30,34,52' : '210,224,255';
                 const maxSq = LINK_DIST * LINK_DIST;
 
                 for (let gy = 0; gy < gridH; gy++) {
@@ -4995,7 +4891,7 @@ document.addEventListener('DOMContentLoaded', function() {
                                     const dx = sx[a] - sx[b], dy = sy[a] - sy[b];
                                     const d2 = dx * dx + dy * dy;
                                     if (d2 > maxSq) continue;
-                                    const alpha = (1 - d2 / maxSq) * (0.16 + hyperLevel * 0.14) *
+                                    const alpha = (1 - d2 / maxSq) * (0.09 + hyperLevel * 0.10) *
                                                   Math.min(sz[a], sz[b]);
                                     if (alpha < 0.006) continue;
                                     ctx.strokeStyle = 'rgba(' + linkRGB + ',' + alpha.toFixed(3) + ')';
@@ -5018,18 +4914,29 @@ document.addEventListener('DOMContentLoaded', function() {
 
             for (let i = 0; i < count; i++) {
                 const z = sz[i];
-                const twinkle = 0.62 + Math.sin(sPhase[i]) * 0.38;
-                const alpha = Math.min(1, (0.2 + z * 0.8) * twinkle * hyperAlpha);
+                const twinkle = 0.78 + Math.sin(sPhase[i]) * 0.22;
+                const alpha = Math.min(1, (0.24 + z * 0.76) * twinkle * hyperAlpha);
                 if (alpha <= 0.02) continue;
 
                 const band = z < 0.34 ? 0 : (z < 0.7 ? 1 : (sFlare[i] ? 3 : 2));
-                const sprite = sprites[sColor[i]][band];
-                const size = sSize[i] * BAND_SIZE[band] * (0.75 + twinkle * 0.4) * hyperSize;
-                const px = sx[i] + paraX * z;
-                const py = sy[i] + paraY * z;
+                const side = Math.max(1, Math.round(BAND_SIZE[band] * (0.72 + sSize[i] * 0.3) * hyperSize));
+                const px = Math.round(sx[i] + paraX * z);
+                const py = Math.round(sy[i] + paraY * z);
+                const half = side >> 1;
 
                 ctx.globalAlpha = alpha;
-                ctx.drawImage(sprite, px - size * 0.5, py - size * 0.5, size, size);
+                if (side > 2) {
+                    ctx.fillStyle = haloColors[sColor[i]];
+                    ctx.fillRect(px - half - 1, py - half - 1, side + 2, side + 2);
+                }
+                ctx.fillStyle = starColors[sColor[i]];
+                ctx.fillRect(px - half, py - half, side, side);
+                if (band === 3) {
+                    ctx.globalAlpha = alpha * 0.55;
+                    ctx.strokeStyle = ringColor;
+                    ctx.lineWidth = 1;
+                    ctx.strokeRect(px - half - 3.5, py - half - 3.5, side + 7, side + 7);
+                }
             }
             ctx.globalAlpha = 1;
 
@@ -5067,7 +4974,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 ctx.stroke();
 
                 ctx.globalAlpha = fade;
-                ctx.drawImage(sprites[0][3], m.x - 15, m.y - 15, 30, 30);
+                ctx.fillStyle = haloColors[0];
+                ctx.fillRect(Math.round(m.x) - 5, Math.round(m.y) - 5, 10, 10);
+                ctx.fillStyle = starColors[0];
+                ctx.fillRect(Math.round(m.x) - 2, Math.round(m.y) - 2, 4, 4);
                 ctx.globalAlpha = 1;
             }
 
