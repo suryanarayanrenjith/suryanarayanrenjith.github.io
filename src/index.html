@@ -705,180 +705,300 @@
 
 <script>
 function isDesktop() {
-    return window.innerWidth > 768 && !("ontouchstart" in window || navigator.maxTouchPoints > 0);
-  }
+    if (window.innerWidth <= 768) return false;
+    if (typeof window.matchMedia === 'function') {
+        const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
+        if (typeof finePointer.matches === 'boolean') return finePointer.matches;
+    }
+    return !("ontouchstart" in window || navigator.maxTouchPoints > 0);
+}
 
-    window.__fallbackCursorInUse = !!window.__fallbackCursorInUse;
+window.__fallbackCursorInUse = !!window.__fallbackCursorInUse;
+window.__customCursorRunning = false;
+window.__customCursorBlocked = false;
 
-  function initializeCursor() {
-        window.__fallbackCursorInUse = false;
-        document.body.classList.remove('fallback-cursor');
-    document.body.classList.add("custom-cursor-active");
+const cursorPositionMode = (function () {
+    try {
+        if (window.CSS && typeof CSS.supports === 'function' && CSS.supports('translate', '1px 1px')) {
+            return 'translate';
+        }
+    } catch (e) {}
+    return 'offset';
+})();
+
+function placeCursorNode(el, x, y) {
+    if (cursorPositionMode === 'translate') {
+        el.style.translate = x.toFixed(2) + 'px ' + y.toFixed(2) + 'px';
+        return;
+    }
+    el.style.left = x.toFixed(2) + 'px';
+    el.style.top = y.toFixed(2) + 'px';
+}
+
+function releaseNativeCursor() {
+    document.body.classList.remove('custom-cursor-active', 'cursor-hover');
+    document.body.classList.add('fallback-cursor');
+}
+
+function initializeCursor() {
+    if (window.__customCursorRunning || window.__customCursorBlocked || window.__canvasFallbackActive) return;
+    window.__customCursorRunning = true;
+    window.__fallbackCursorInUse = false;
+    document.body.classList.remove('fallback-cursor');
 
     const cursorDot = document.createElement("div");
     cursorDot.classList.add("cursor-dot");
+    cursorDot.setAttribute("aria-hidden", "true");
     document.body.appendChild(cursorDot);
 
     const cursorOutline = document.createElement("div");
     cursorOutline.classList.add("cursor-dot-outline");
+    cursorOutline.setAttribute("aria-hidden", "true");
     document.body.appendChild(cursorOutline);
 
-        const vortexLayer = document.createElement("div");
-        vortexLayer.classList.add("vortex-cube-layer");
-        document.body.appendChild(vortexLayer);
+    const vortexLayer = document.createElement("div");
+    vortexLayer.classList.add("vortex-cube-layer");
+    vortexLayer.setAttribute("aria-hidden", "true");
+    document.body.appendChild(vortexLayer);
 
-        const vortexCubes = Array.from({ length: 10 }, (_, idx) => {
-            const cube = document.createElement("div");
-            cube.classList.add("vortex-cube");
-            cube.style.opacity = "0";
-            vortexLayer.appendChild(cube);
-            return {
-                el: cube,
-                x: window.innerWidth * 0.5,
-                y: window.innerHeight * 0.5,
-                vx: 0,
-                vy: 0,
-                phase: (idx / 10) * Math.PI * 2 + Math.random()
-            };
-        });
-
-        const vortexPhysics = {
-            gravity: 0.04,
-            swirl: 0.018,
-            drag: 0.86
+    const vortexCubes = Array.from({ length: 10 }, (_, idx) => {
+        const cube = document.createElement("div");
+        cube.classList.add("vortex-cube");
+        cube.style.opacity = "0.6";
+        vortexLayer.appendChild(cube);
+        return {
+            el: cube,
+            x: window.innerWidth * 0.5,
+            y: window.innerHeight * 0.5,
+            vx: 0,
+            vy: 0,
+            phase: (idx / 10) * Math.PI * 2 + Math.random()
         };
-
-        function bootVortexAnime() {
-            if (!window.anime || vortexLayer.dataset.animeReady === '1') return;
-            vortexLayer.dataset.animeReady = '1';
-
-            window.anime({
-                targets: vortexPhysics,
-                gravity: [0.035, 0.13],
-                swirl: [0.012, 0.052],
-                duration: 920,
-                easing: 'easeInOutSine',
-                direction: 'alternate',
-                loop: true
-            });
-
-            window.anime({
-                targets: vortexCubes.map(cube => cube.el),
-                scale: [0.7, 1.35],
-                opacity: [0.28, 0.95],
-                delay: window.anime.stagger(55),
-                duration: 460,
-                easing: 'easeInOutSine',
-                direction: 'alternate',
-                loop: true
-            });
-        }
-
-        bootVortexAnime();
-        window.addEventListener('load', bootVortexAnime, { once: true });
-
-    let mouseX = 0;
-    let mouseY = 0;
-    let outlineX = 0;
-    let outlineY = 0;
-    let dotX = 0;
-    let dotY = 0;
-
-    document.addEventListener("mousemove", (e) => {
-      mouseX = e.clientX;
-      mouseY = e.clientY;
     });
 
-        function updateVortexCubes(time) {
-            const active = document.body.classList.contains('experimental-vortex-cursor');
-            vortexLayer.style.opacity = active ? '1' : '0';
-            if (!active) return;
+    const vortexPhysics = {
+        gravity: 0.04,
+        swirl: 0.018,
+        drag: 0.86
+    };
 
-            const t = time * 0.001;
-            const cx = dotX;
-            const cy = dotY;
+    function bootVortexAnime() {
+        if (!window.anime || vortexLayer.dataset.animeReady === '1') return;
+        vortexLayer.dataset.animeReady = '1';
 
-            vortexCubes.forEach((cube, idx) => {
-                const orbitRadius = 18 + idx * 4.2;
-                const orbitSpeed = 2.4 + idx * 0.18;
-                const swirlAngle = cube.phase + t * orbitSpeed;
+        window.anime({
+            targets: vortexPhysics,
+            gravity: [0.035, 0.13],
+            swirl: [0.012, 0.052],
+            duration: 920,
+            easing: 'easeInOutSine',
+            direction: 'alternate',
+            loop: true
+        });
 
-                const orbitTargetX = cx + Math.cos(swirlAngle) * orbitRadius;
-                const orbitTargetY = cy + Math.sin(swirlAngle) * orbitRadius;
-
-                const dx = orbitTargetX - cube.x;
-                const dy = orbitTargetY - cube.y;
-                const distance = Math.max(12, Math.hypot(dx, dy));
-                const pull = vortexPhysics.gravity + (3.8 / distance) * 0.015;
-
-                cube.vx += dx * pull + Math.cos(swirlAngle + Math.PI * 0.5) * vortexPhysics.swirl * 12;
-                cube.vy += dy * pull + Math.sin(swirlAngle + Math.PI * 0.5) * vortexPhysics.swirl * 12;
-
-                cube.vx *= vortexPhysics.drag;
-                cube.vy *= vortexPhysics.drag;
-
-                cube.x += cube.vx;
-                cube.y += cube.vy;
-
-                const rot = ((swirlAngle * 57.2958) + idx * 14) % 360;
-                cube.el.style.transform = `translate3d(${cube.x - 4}px, ${cube.y - 4}px, 0) rotate(${rot.toFixed(2)}deg)`;
-            });
-        }
-
-    function animateCursor() {
-      outlineX += (mouseX - outlineX) * 0.15;
-      outlineY += (mouseY - outlineY) * 0.15;
-
-      dotX += (mouseX - dotX) * 0.1;
-      dotY += (mouseY - dotY) * 0.1;
-
-      cursorOutline.style.left = `${outlineX}px`;
-      cursorOutline.style.top = `${outlineY}px`;
-      cursorDot.style.left = `${dotX}px`;
-      cursorDot.style.top = `${dotY}px`;
-
-            updateVortexCubes(performance.now());
-
-      requestAnimationFrame(animateCursor);
+        window.anime({
+            targets: vortexCubes.map(cube => cube.el),
+            opacity: [0.28, 0.95],
+            delay: window.anime.stagger(55),
+            duration: 460,
+            easing: 'easeInOutSine',
+            direction: 'alternate',
+            loop: true
+        });
     }
 
-    animateCursor();
+    bootVortexAnime();
+    window.addEventListener('load', bootVortexAnime, { once: true });
+
+    let mouseX = window.innerWidth * 0.5;
+    let mouseY = window.innerHeight * 0.5;
+    let outlineX = mouseX;
+    let outlineY = mouseY;
+    let dotX = mouseX;
+    let dotY = mouseY;
+    let pointerSeen = false;
+    let cursorVisible = false;
+    let hoverActive = false;
+    let vortexVisible = null;
+    let frameCount = 0;
+    let lastHealthFrame = -1;
+    let rafId = 0;
+    let healthTimer = 0;
+
+    placeCursorNode(cursorOutline, outlineX, outlineY);
+    placeCursorNode(cursorDot, dotX, dotY);
+
+    function revealCursor() {
+        if (cursorVisible) return;
+        cursorVisible = true;
+        cursorDot.style.visibility = 'visible';
+        cursorOutline.style.visibility = 'visible';
+        document.body.classList.add('custom-cursor-active');
+    }
+
+    function concealCursor() {
+        if (!cursorVisible) return;
+        cursorVisible = false;
+        hoverActive = false;
+        cursorDot.style.visibility = 'hidden';
+        cursorOutline.style.visibility = 'hidden';
+        document.body.classList.remove('custom-cursor-active', 'cursor-hover');
+    }
+
+    function onMouseMove(e) {
+        mouseX = e.clientX;
+        mouseY = e.clientY;
+        if (!pointerSeen) {
+            pointerSeen = true;
+            outlineX = mouseX;
+            outlineY = mouseY;
+            dotX = mouseX;
+            dotY = mouseY;
+            placeCursorNode(cursorOutline, outlineX, outlineY);
+            placeCursorNode(cursorDot, dotX, dotY);
+        }
+        revealCursor();
+    }
 
     const hoverSelector = 'a, button, [role="button"], input[type="submit"], .hover-target, .tab-button, .shortcut-key, .shortcuts-list li, .action-button, .music-button, .help-button, .close-modal, [onclick], [data-section]';
 
-    const addCursorHoverEffect = () => {
-      document.body.classList.add("cursor-hover");
-    };
-
-    const removeCursorHoverEffect = () => {
-      document.body.classList.remove("cursor-hover");
-    };
-
-    function bindHoverListeners(root) {
-      root.querySelectorAll(hoverSelector).forEach((el) => {
-        if (el.dataset.cursorBound) return;
-        el.dataset.cursorBound = '1';
-        el.addEventListener("mouseenter", addCursorHoverEffect);
-        el.addEventListener("mouseleave", removeCursorHoverEffect);
-      });
+    function onHoverProbe(e) {
+        const target = e.target;
+        const wanted = !!(target && typeof target.closest === 'function' && target.closest(hoverSelector));
+        if (wanted === hoverActive) return;
+        hoverActive = wanted;
+        document.body.classList.toggle('cursor-hover', wanted);
     }
 
-    bindHoverListeners(document);
-
-    const observer = new MutationObserver((mutations) => {
-      for (const m of mutations) {
-        for (const node of m.addedNodes) {
-          if (node.nodeType === 1) bindHoverListeners(node.parentElement || document);
+    function updateVortexCubes(time) {
+        const active = document.body.classList.contains('experimental-vortex-cursor');
+        if (active !== vortexVisible) {
+            vortexVisible = active;
+            vortexLayer.style.opacity = active ? '1' : '0';
         }
-      }
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
-  }
+        if (!active) return;
 
-  if (isDesktop()) {
-    initializeCursor();
-  }
-      </script>
+        const t = time * 0.001;
+        const cx = dotX;
+        const cy = dotY;
+
+        vortexCubes.forEach((cube, idx) => {
+            const orbitRadius = 18 + idx * 4.2;
+            const orbitSpeed = 2.4 + idx * 0.18;
+            const swirlAngle = cube.phase + t * orbitSpeed;
+
+            const orbitTargetX = cx + Math.cos(swirlAngle) * orbitRadius;
+            const orbitTargetY = cy + Math.sin(swirlAngle) * orbitRadius;
+
+            const dx = orbitTargetX - cube.x;
+            const dy = orbitTargetY - cube.y;
+            const distance = Math.max(12, Math.hypot(dx, dy));
+            const pull = vortexPhysics.gravity + (3.8 / distance) * 0.015;
+
+            cube.vx += dx * pull + Math.cos(swirlAngle + Math.PI * 0.5) * vortexPhysics.swirl * 12;
+            cube.vy += dy * pull + Math.sin(swirlAngle + Math.PI * 0.5) * vortexPhysics.swirl * 12;
+
+            cube.vx *= vortexPhysics.drag;
+            cube.vy *= vortexPhysics.drag;
+
+            cube.x += cube.vx;
+            cube.y += cube.vy;
+
+            const rot = ((swirlAngle * 57.2958) + idx * 14) % 360;
+            const pulse = 0.72 + 0.5 * (0.5 + 0.5 * Math.sin(t * 3.4 + idx * 0.55));
+            cube.el.style.transform = 'translate3d(' + (cube.x - 4).toFixed(2) + 'px, ' + (cube.y - 4).toFixed(2) + 'px, 0) rotate(' + rot.toFixed(2) + 'deg) scale(' + pulse.toFixed(3) + ')';
+        });
+    }
+
+    function animateCursor() {
+        frameCount++;
+
+        outlineX += (mouseX - outlineX) * 0.15;
+        outlineY += (mouseY - outlineY) * 0.15;
+
+        dotX += (mouseX - dotX) * 0.1;
+        dotY += (mouseY - dotY) * 0.1;
+
+        placeCursorNode(cursorOutline, outlineX, outlineY);
+        placeCursorNode(cursorDot, dotX, dotY);
+
+        updateVortexCubes(performance.now());
+
+        rafId = requestAnimationFrame(animateCursor);
+    }
+
+    function disableCustomCursor(reason) {
+        if (!window.__customCursorRunning) return reason;
+        window.__customCursorRunning = false;
+        window.__fallbackCursorInUse = true;
+        if (reason !== 'pointer-coarse') window.__customCursorBlocked = true;
+
+        if (healthTimer) window.clearInterval(healthTimer);
+        healthTimer = 0;
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = 0;
+
+        document.removeEventListener('mousemove', onMouseMove);
+        document.removeEventListener('mouseover', onHoverProbe, true);
+        document.documentElement.removeEventListener('mouseleave', concealCursor);
+
+        try {
+            if (window.anime && typeof window.anime.remove === 'function') {
+                window.anime.remove(vortexPhysics);
+                vortexCubes.forEach(cube => window.anime.remove(cube.el));
+            }
+        } catch (e) {}
+
+        [cursorDot, cursorOutline, vortexLayer].forEach(node => {
+            if (node && node.parentNode) node.parentNode.removeChild(node);
+        });
+
+        releaseNativeCursor();
+        return reason;
+    }
+
+    document.addEventListener('mousemove', onMouseMove);
+    document.addEventListener('mouseover', onHoverProbe, true);
+    document.documentElement.addEventListener('mouseleave', concealCursor);
+
+    window.__disableCustomCursor = disableCustomCursor;
+
+    healthTimer = window.setInterval(() => {
+        if (document.hidden) {
+            lastHealthFrame = frameCount;
+            return;
+        }
+        const stalled = frameCount === lastHealthFrame;
+        lastHealthFrame = frameCount;
+        if (stalled) {
+            disableCustomCursor('stalled');
+        } else if (!cursorDot.isConnected || !cursorOutline.isConnected) {
+            disableCustomCursor('detached');
+        }
+    }, 2500);
+
+    rafId = requestAnimationFrame(animateCursor);
+}
+
+function syncCursorMode() {
+    if (isDesktop()) {
+        initializeCursor();
+    } else if (window.__customCursorRunning && typeof window.__disableCustomCursor === 'function') {
+        window.__disableCustomCursor('pointer-coarse');
+    }
+}
+
+if (typeof window.matchMedia === 'function') {
+    const pointerModeQuery = window.matchMedia('(hover: hover) and (pointer: fine)');
+    if (typeof pointerModeQuery.addEventListener === 'function') {
+        pointerModeQuery.addEventListener('change', syncCursorMode);
+    } else if (typeof pointerModeQuery.addListener === 'function') {
+        pointerModeQuery.addListener(syncCursorMode);
+    }
+}
+
+syncCursorMode();
+</script>
     
     <header>
         <nav class="menu-bar" aria-label="Main navigation">
@@ -1493,9 +1613,8 @@ function isDesktop() {
 
                             function isVortexCursorAvailable() {
                                 if (window.__fallbackCursorInUse) return false;
-                                const hasCursorRoot = document.body.classList.contains('custom-cursor-active');
-                                const hasCursorNodes = !!document.querySelector('.cursor-dot') && !!document.querySelector('.cursor-dot-outline');
-                                return hasCursorRoot && hasCursorNodes;
+                                if (window.__customCursorRunning !== true) return false;
+                                return !!document.querySelector('.cursor-dot') && !!document.querySelector('.cursor-dot-outline');
                             }
 
                             function syncVortexCursorCommandAvailability(refreshFilter) {
@@ -5035,11 +5154,17 @@ function preferCanvasFallback() {
         if (fallbackStarted || window.__webglStarfieldActive) return;
         fallbackStarted = true;
         window.__canvasFallbackActive = true;
-        window.__fallbackCursorInUse = true;
-        document.body.classList.add('fallback-cursor');
-        document.querySelectorAll(".cursor-dot, .cursor-dot-outline").forEach(element => {
-            element.remove();
-        });
+        if (typeof window.__disableCustomCursor === 'function') {
+            window.__disableCustomCursor('lite-mode');
+        } else {
+            window.__fallbackCursorInUse = true;
+            window.__customCursorBlocked = true;
+            document.body.classList.remove('custom-cursor-active', 'cursor-hover');
+            document.body.classList.add('fallback-cursor');
+            document.querySelectorAll(".cursor-dot, .cursor-dot-outline, .vortex-cube-layer").forEach(element => {
+                element.remove();
+            });
+        }
         fallbackToCanvasAnimation();
         return reason;
     }

@@ -130,16 +130,24 @@ body.command-palette-lock::before {
 
 .fa-icon-glow { filter: drop-shadow(0 0 6px currentColor); }
 
-  body.custom-cursor-active,
-  body.custom-cursor-active * {
+  body.custom-cursor-active:not(.experimental-zen-mode),
+  body.custom-cursor-active:not(.experimental-zen-mode) * {
     cursor: none !important;
+  }
+
+  body.fallback-cursor.custom-cursor-active,
+  body.fallback-cursor.custom-cursor-active * {
+    cursor: auto !important;
   }
 
   .cursor-dot-outline,
   .cursor-dot {
-    position: absolute;
+    position: fixed;
+    top: 0;
+    left: 0;
+    visibility: hidden;
     pointer-events: none;
-    will-change: transform;
+    will-change: transform, translate;
     transition: width 0.25s ease, height 0.25s ease, border-color 0.25s ease,
                 box-shadow 0.25s ease, background-color 0.25s ease, opacity 0.25s ease;
   }
@@ -177,19 +185,19 @@ body.command-palette-lock::before {
   }
 
   @keyframes orbit {
-    0%   { transform: translate(8px, -4px);   }
-    25%  { transform: translate(-4px, 8px);   }
-    50%  { transform: translate(-16px, -4px); }
-    75%  { transform: translate(-4px, -16px); }
-    100% { transform: translate(8px, -4px);   }
+    0%   { transform: translate(-50%, -50%) translate(8px, -4px);   }
+    25%  { transform: translate(-50%, -50%) translate(-4px, 8px);   }
+    50%  { transform: translate(-50%, -50%) translate(-16px, -4px); }
+    75%  { transform: translate(-50%, -50%) translate(-4px, -16px); }
+    100% { transform: translate(-50%, -50%) translate(8px, -4px);   }
   }
 
   @keyframes orbit-hover {
-    0%   { transform: translate(18px, -3px);  }
-    25%  { transform: translate(-3px, 18px);  }
-    50%  { transform: translate(-24px, -3px); }
-    75%  { transform: translate(-3px, -24px); }
-    100% { transform: translate(18px, -3px);  }
+    0%   { transform: translate(-50%, -50%) translate(18px, -3px);  }
+    25%  { transform: translate(-50%, -50%) translate(-3px, 18px);  }
+    50%  { transform: translate(-50%, -50%) translate(-24px, -3px); }
+    75%  { transform: translate(-50%, -50%) translate(-3px, -24px); }
+    100% { transform: translate(-50%, -50%) translate(18px, -3px);  }
   }
 
 .progress-bar {
@@ -336,7 +344,7 @@ body.experimental-motion-fx #animationCanvas {
 }
 
 body.experimental-vortex-cursor .vortex-cube-layer {
-    opacity: 0;
+    display: block;
 }
 
 body.light-theme .vortex-cube {
