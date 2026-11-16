@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
     <script src="/lib/safe-storage.js"></script>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <script src="/lib/blocker.js"></script>
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-0QSEZ9VSPZ"></script>
   <script>
@@ -17,6 +17,8 @@
   <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon/favicon-16x16.png" />
   <link rel="manifest" href="/assets/favicon/site.webmanifest" />
   <title>Zenith Approach</title>
+  <meta name="description" content="Zenith Approach — a monochrome 3D arcade shooter. Fly toward the zenith, chain combos, graze the debris." />
+  <meta name="theme-color" content="#000000" />
   <style>@view-transition{navigation:auto}@media (prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(root),::view-transition-new(root){animation:none!important}}</style>
   <script defer src="/lib/instant-nav.js"></script>
   <link rel="stylesheet" href="/lib/polish.css">
@@ -37,9 +39,14 @@
       --s-font-display: 'Orbitron', ui-monospace, SFMono-Regular, Menlo, monospace;
       --s-font-mono: 'Share Tech Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, monospace;
       --s-font-sans: var(--s-font-mono);
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-left: env(safe-area-inset-left, 0px);
+      --safe-right: env(safe-area-inset-right, 0px);
     }
 
     *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+    [hidden] { display: none !important; }
     ::-webkit-scrollbar { display: none; }
 
     html, body {
@@ -52,9 +59,7 @@
       touch-action: none;
       user-select: none;
       -webkit-user-select: none;
-      display: flex;
-      justify-content: center;
-      align-items: center;
+      overscroll-behavior: none;
       -webkit-tap-highlight-color: transparent;
     }
     canvas {
@@ -63,7 +68,10 @@
       inset: 0;
       width: 100%;
       height: 100%;
+      touch-action: none;
+      outline: none;
     }
+    body.no-touch.is-playing canvas { cursor: crosshair; }
 
     .overlay {
       position: fixed;
@@ -72,21 +80,27 @@
       display: flex;
       justify-content: center;
       align-items: center;
-      padding: clamp(12px, 4vw, 28px);
+      padding: max(clamp(12px, 4vw, 28px), var(--safe-top)) max(clamp(12px, 4vw, 28px), var(--safe-right)) max(clamp(12px, 4vw, 28px), var(--safe-bottom)) max(clamp(12px, 4vw, 28px), var(--safe-left));
       background:
-        repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.045) 0 1px, transparent 1px 7px),
-        linear-gradient(90deg, rgba(255, 255, 255, 0.08) 1px, transparent 1px),
-        linear-gradient(0deg, rgba(255, 255, 255, 0.08) 1px, transparent 1px),
-        radial-gradient(ellipse at center, rgba(255, 255, 255, 0.09), rgba(0, 0, 0, 0.9) 58%, #000 100%);
+        repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 7px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+        linear-gradient(0deg, rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+        radial-gradient(ellipse at center, rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0.5) 64%, rgba(0, 0, 0, 0.86) 100%);
       background-size: auto, 48px 48px, 48px 48px, auto;
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
+      backdrop-filter: blur(3px);
+      -webkit-backdrop-filter: blur(3px);
       opacity: 1;
-      transition: opacity 0.4s ease;
+      visibility: visible;
+      transition: opacity 0.4s ease, visibility 0s linear 0s;
       pointer-events: auto;
       touch-action: pan-y;
     }
-    .overlay.hidden { opacity: 0; pointer-events: none; }
+    .overlay.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 0.4s ease, visibility 0s linear 0.4s;
+    }
     .overlay:not(.hidden) .overlay-card { animation: overlayCardIn 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; }
     @keyframes overlayCardIn {
       0%   { opacity: 0; transform: translateY(14px) scale(0.965); }
@@ -104,7 +118,7 @@
       background:
         linear-gradient(90deg, transparent 0 12px, rgba(255, 255, 255, 0.08) 12px 13px, transparent 13px calc(100% - 13px), rgba(255, 255, 255, 0.08) calc(100% - 13px) calc(100% - 12px), transparent calc(100% - 12px)),
         linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.02) 38%, rgba(255, 255, 255, 0.05)),
-        #030303;
+        rgba(3, 3, 3, 0.9);
       box-shadow:
         0 0 0 1px rgba(0, 0, 0, 0.92),
         0 0 0 2px rgba(255, 255, 255, 0.12),
@@ -120,9 +134,9 @@
         background:
           linear-gradient(90deg, transparent 0 12px, rgba(255, 255, 255, 0.08) 12px 13px, transparent 13px calc(100% - 13px), rgba(255, 255, 255, 0.08) calc(100% - 13px) calc(100% - 12px), transparent calc(100% - 12px)),
           linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.02) 38%, rgba(255, 255, 255, 0.05)),
-          rgba(0, 0, 0, 0.72);
-        backdrop-filter: blur(18px);
-        -webkit-backdrop-filter: blur(18px);
+          rgba(0, 0, 0, 0.66);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
       }
     }
     .overlay-card::before {
@@ -194,7 +208,6 @@
         0 0 2px rgba(255, 255, 255, 0.9),
         0 0 18px rgba(255, 255, 255, 0.22);
     }
-
     .overlay h1 span {
       display: inline-block;
       max-width: 100%;
@@ -206,10 +219,40 @@
       font-family: var(--s-font-mono);
       font-size: clamp(.76rem, 1.8vw, .95rem);
       color: var(--s-fg-secondary);
-      margin-bottom: 26px;
+      margin-bottom: 22px;
       letter-spacing: clamp(0.1em, 0.7vw, 0.22em);
       text-transform: uppercase;
     }
+
+    .boot-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0 auto 4px;
+      padding: 4px 10px;
+      border: 1px solid var(--s-border-subtle);
+      border-radius: 999px;
+      background: var(--s-surface);
+      font-family: var(--s-font-mono);
+      font-size: clamp(9px, 1.7vw, 11px);
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--s-fg-tertiary);
+      max-width: 100%;
+      overflow-wrap: anywhere;
+    }
+    .boot-status::before {
+      content: '';
+      flex: none;
+      width: 6px;
+      height: 6px;
+      background: var(--s-fg-dim);
+      animation: bootBlink 1s steps(2, jump-none) infinite;
+    }
+    .boot-status.ready::before { background: var(--s-fg); animation: none; box-shadow: 0 0 6px rgba(255, 255, 255, 0.7); }
+    .boot-status.failed { color: var(--s-fg); border-color: rgba(255, 255, 255, 0.4); }
+    .boot-status.failed::before { animation: none; background: transparent; border: 1px solid var(--s-fg); }
+    @keyframes bootBlink { 0% { opacity: 1; } 100% { opacity: 0.2; } }
 
     .overlay .score-line {
       font-family: var(--s-font-mono);
@@ -223,7 +266,7 @@
       letter-spacing: 0.08em;
       text-transform: uppercase;
     }
-    .overlay .score-line span:last-child { color: var(--s-fg); font-weight: 600; }
+    .overlay .score-line span:last-child { color: var(--s-fg); font-weight: 600; font-variant-numeric: tabular-nums; }
     .overlay .score-line.muted {
       font-size: clamp(.7rem, 1.4vw, .82rem);
       color: var(--s-fg-tertiary);
@@ -242,14 +285,28 @@
       0%, 100% { text-shadow: 0 0 8px rgba(255, 255, 255, 0.3); }
       50%      { text-shadow: 0 0 16px rgba(255, 255, 255, 0.7); }
     }
+    .score-rank {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 1.9em;
+      height: 1.9em;
+      margin: 4px auto 14px;
+      border: 1px solid rgba(255, 255, 255, 0.6);
+      border-radius: 4px;
+      font-family: var(--s-font-display);
+      font-weight: 800;
+      font-size: clamp(1.4rem, 5vw, 2rem);
+      box-shadow: inset 0 0 0 3px rgba(0, 0, 0, 0.9), inset 0 0 0 4px rgba(255, 255, 255, 0.2), 0 0 24px rgba(255, 255, 255, 0.18);
+    }
 
     .controls {
       display: grid;
-      grid-template-columns: minmax(108px, auto) 1fr;
+      grid-template-columns: minmax(118px, auto) 1fr;
       gap: 9px 14px;
       align-items: center;
       margin: 24px auto 0;
-      max-width: 380px;
+      max-width: 400px;
       text-align: left;
     }
     .controls-key {
@@ -266,6 +323,14 @@
       box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.14);
       white-space: normal;
     }
+    .controls-key.touch { letter-spacing: 0.18em; }
+    @media (min-width: 640px) {
+      .controls {
+        grid-template-columns: minmax(112px, auto) 1fr minmax(112px, auto) 1fr;
+        max-width: 540px;
+        gap: 9px 12px;
+      }
+    }
     .controls-label {
       font-family: var(--s-font-mono);
       font-size: clamp(10px, 1.8vw, 12px);
@@ -280,7 +345,7 @@
       align-items: center;
       justify-content: center;
       gap: 10px;
-      margin-top: 24px;
+      margin-top: 22px;
       min-width: min(230px, 100%);
       padding: 13px 26px;
       border: 1px solid var(--s-fg);
@@ -297,7 +362,8 @@
       z-index: 1;
       transition: color 0.3s cubic-bezier(0.16, 1, 0.3, 1),
                   transform 0.3s cubic-bezier(0.16, 1, 0.3, 1),
-                  box-shadow 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+                  box-shadow 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+                  opacity 0.3s ease;
     }
     .btn::before {
       content: '';
@@ -308,7 +374,7 @@
       transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
       z-index: -1;
     }
-    .btn:hover, .btn:focus-visible {
+    .btn:not(:disabled):hover, .btn:focus-visible {
       color: var(--s-fg);
       transform: translateY(-2px);
       box-shadow:
@@ -316,46 +382,96 @@
         0 12px 36px rgba(255, 255, 255, 0.16);
       outline: none;
     }
-    .btn:hover::before, .btn:focus-visible::before { transform: translateX(0); }
-    .btn:active { transform: translateY(0); }
-
-    @media (max-width: 430px) {
-      .overlay-card {
-        width: 100%;
-        padding-inline: 16px;
-      }
-
-      .controls {
-        grid-template-columns: 1fr;
-        gap: 5px;
-        text-align: center;
-      }
-
-      .controls-label {
-        margin-bottom: 5px;
-      }
+    .btn:not(:disabled):hover::before, .btn:focus-visible::before { transform: translateX(0); }
+    .btn:not(:disabled):active { transform: translateY(0); }
+    .btn:disabled { cursor: progress; opacity: 0.42; }
+    .btn.ghost {
+      background: transparent;
+      color: var(--s-fg);
+      border: 1px solid rgba(255, 255, 255, 0.4);
+    }
+    .btn.ghost::before { background: rgba(255, 255, 255, 0.12); }
+    .btn.ghost:hover, .btn.ghost:focus-visible {
+      color: var(--s-fg);
+      border-color: var(--s-fg);
+      box-shadow:
+        0 0 0 1px rgba(255, 255, 255, 0.18),
+        0 12px 36px rgba(255, 255, 255, 0.10);
     }
 
+    .pause-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+      margin-top: 22px;
+    }
+    .pause-actions .btn {
+      margin-top: 0;
+      min-width: 0;
+      flex: 1 1 140px;
+      max-width: 220px;
+    }
+
+    .toggle-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 16px;
+    }
+    .chip-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border: 1px solid var(--s-border);
+      border-radius: 999px;
+      background: var(--s-surface);
+      color: var(--s-fg-secondary);
+      font-family: var(--s-font-mono);
+      font-size: clamp(10px, 1.8vw, 11px);
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+    .chip-btn:hover, .chip-btn:focus-visible { border-color: rgba(255, 255, 255, 0.5); color: var(--s-fg); }
+    .chip-btn .chip-state { color: var(--s-fg); }
+
+    .overlay-card-ghost {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      overflow: hidden;
+      font-family: var(--s-font-display);
+      font-weight: 800;
+      font-size: clamp(140px, 38vw, 320px);
+      color: rgba(255, 255, 255, 0.024);
+      letter-spacing: 0.18em;
+      white-space: nowrap;
+      text-transform: uppercase;
+      user-select: none;
+      z-index: 0;
+    }
+    .overlay-card > *:not(.overlay-card-ghost):not(.overlay-card-corner) {
+      position: relative;
+      z-index: 1;
+    }
+
+    @media (max-width: 430px) {
+      .overlay-card { width: 100%; padding-inline: 16px; }
+      .controls { grid-template-columns: minmax(92px, auto) 1fr; gap: 7px 10px; }
+      .controls-key { padding: 4px 6px; }
+    }
     @media (max-height: 620px) {
-      .overlay {
-        align-items: flex-start;
-      }
-
-      .overlay-card {
-        padding-block: 22px;
-      }
-
-      .overlay .sub {
-        margin-bottom: 16px;
-      }
-
-      .btn {
-        margin-top: 16px;
-      }
-
-      .controls {
-        margin-top: 16px;
-      }
+      .overlay { align-items: flex-start; }
+      .overlay-card { padding-block: 22px; }
+      .overlay .sub { margin-bottom: 14px; }
+      .btn { margin-top: 14px; }
+      .controls { margin-top: 14px; }
     }
 
     #hud {
@@ -364,7 +480,7 @@
       left: 0;
       right: 0;
       z-index: 5;
-      padding: 14px 18px;
+      padding: max(14px, var(--safe-top)) max(18px, var(--safe-right)) 14px max(18px, var(--safe-left));
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
@@ -373,6 +489,14 @@
       font-size: clamp(.7rem, 1.7vw, .85rem);
       color: var(--s-fg-tertiary);
       letter-spacing: 0.06em;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.5s ease, visibility 0s linear 0.5s;
+    }
+    body.is-playing #hud, body.is-paused #hud {
+      opacity: 1;
+      visibility: visible;
+      transition: opacity 0.5s ease, visibility 0s linear 0s;
     }
     #hud .col { display: flex; flex-direction: column; gap: 4px; }
     #hud .col.right { align-items: flex-end; }
@@ -401,6 +525,8 @@
       background: var(--s-surface);
       font-size: 0.9em;
     }
+    #hScore { display: inline-block; transition: transform 0.12s ease; }
+    #hScore.bump { transform: scale(1.12); }
 
     .lives-row {
       display: flex;
@@ -445,10 +571,19 @@
       border-radius: 2px;
     }
     .blast-fill {
+      width: 100%;
       height: 100%;
       background: var(--s-fg-tertiary);
-      transition: width 0.15s ease, background 0.2s ease, opacity 0.2s ease;
+      transform-origin: 0 50%;
+      transform: scaleX(0);
+      transition: background 0.2s ease, opacity 0.2s ease;
     }
+    .blast-fill.hot { background: rgba(255, 255, 255, 0.85); }
+    .blast-fill.full { background: var(--s-fg); box-shadow: 0 0 6px rgba(255, 255, 255, 0.6); }
+    .blast-fill.overheat { background: var(--s-fg); animation: meterAlarm 0.3s steps(2, jump-none) infinite; }
+    .blast-fill.engaged { background: var(--s-fg); animation: meterBreath 0.5s ease-in-out infinite; }
+    @keyframes meterAlarm { 0% { opacity: 1; } 100% { opacity: 0.25; } }
+    @keyframes meterBreath { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
 
     #hStorm {
       margin-top: 6px;
@@ -474,47 +609,156 @@
       50%      { box-shadow: 0 0 12px rgba(255, 255, 255, 0.35); }
     }
 
-    #mobile-hint {
-      position: fixed;
-      bottom: clamp(12px, 3vh, 28px);
-      left: 50%;
-      transform: translateX(-50%);
-      z-index: 4;
-      font-family: var(--s-font-mono);
-      font-size: clamp(.6rem, 1.4vw, .72rem);
-      color: var(--s-fg-dim);
-      letter-spacing: 0.22em;
-      text-transform: uppercase;
-      pointer-events: none;
-      opacity: 1;
-      transition: opacity 1s ease;
-      text-align: center;
-      padding: 0 24px;
-      max-width: 90vw;
-    }
-    #mobile-hint.hide { opacity: 0; }
-    body.touch #mobile-hint { display: none; }
-
     @media (max-width: 540px) {
       #hud {
-        padding: 10px 12px;
+        padding: max(10px, var(--safe-top)) max(12px, var(--safe-right)) 10px max(12px, var(--safe-left));
         font-size: clamp(.62rem, 2.6vw, .72rem);
       }
       #hud .col { gap: 3px; }
       #hud .meter { margin-top: 2px; }
       .blast-bar { width: clamp(64px, 22vw, 100px); height: 2px; }
       .life-pip { width: 10px; height: 4px; }
-      #hStorm {
-        font-size: 0.58em;
-        padding: 1px 7px;
-        margin-top: 4px;
-      }
+      #hStorm { font-size: 0.58em; padding: 1px 7px; margin-top: 4px; }
     }
     @media (max-width: 380px) {
       #hud .row { gap: 4px; }
       #hud .row .label { font-size: 0.68em; letter-spacing: 0.12em; }
       #hud .meter-label { font-size: 0.62em; }
     }
+
+    #fxLayer {
+      position: fixed;
+      inset: 0;
+      z-index: 4;
+      pointer-events: none;
+      overflow: hidden;
+      contain: strict;
+    }
+    .float {
+      position: absolute;
+      left: 0;
+      top: 0;
+      font-family: var(--s-font-display);
+      font-weight: 700;
+      font-size: clamp(10px, 1.4vw, 13px);
+      letter-spacing: 0.12em;
+      color: var(--s-fg);
+      white-space: nowrap;
+      text-shadow: 0 0 6px rgba(255, 255, 255, 0.45), 0 1px 0 #000;
+      will-change: transform, opacity;
+      opacity: 0;
+    }
+    .float.alert {
+      font-family: var(--s-font-mono);
+      color: #000;
+      background: var(--s-fg);
+      padding: 1px 6px;
+      text-shadow: none;
+      letter-spacing: 0.16em;
+    }
+    .float.big { font-size: clamp(14px, 2.4vw, 20px); letter-spacing: 0.22em; }
+    .float.soft { color: var(--s-fg-secondary); font-family: var(--s-font-mono); font-weight: 400; letter-spacing: 0.2em; }
+
+    .center-stack {
+      position: fixed;
+      left: 50%;
+      top: clamp(64px, 13vh, 120px);
+      transform: translateX(-50%);
+      z-index: 6;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      pointer-events: none;
+      text-align: center;
+      width: min(92vw, 640px);
+    }
+    .banner {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      opacity: 0;
+    }
+    .banner.show { animation: bannerIn 1.8s cubic-bezier(0.16, 1, 0.3, 1) both; }
+    .banner-title {
+      font-family: var(--s-font-display);
+      font-weight: 800;
+      font-size: clamp(1rem, 4vw, 1.9rem);
+      letter-spacing: clamp(0.18em, 1.2vw, 0.42em);
+      padding-left: clamp(0.18em, 1.2vw, 0.42em);
+      text-transform: uppercase;
+      text-shadow: 0 0 2px rgba(255, 255, 255, 0.9), 0 0 22px rgba(255, 255, 255, 0.35);
+    }
+    .banner-sub {
+      font-family: var(--s-font-mono);
+      font-size: clamp(9px, 1.6vw, 11px);
+      letter-spacing: 0.36em;
+      text-transform: uppercase;
+      color: var(--s-fg-tertiary);
+    }
+    .banner-sub:empty { display: none; }
+    @keyframes bannerIn {
+      0%   { opacity: 0; transform: scale(1.18); filter: blur(6px); letter-spacing: 0.6em; }
+      14%  { opacity: 1; transform: scale(1); filter: blur(0); }
+      78%  { opacity: 1; transform: scale(1); }
+      100% { opacity: 0; transform: scale(0.98); }
+    }
+    .combo {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      font-family: var(--s-font-display);
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+    .combo.on { opacity: 0.9; }
+    .combo-value {
+      font-weight: 800;
+      font-size: clamp(1rem, 2.8vw, 1.4rem);
+      font-variant-numeric: tabular-nums;
+      display: inline-block;
+    }
+    .combo-value.pop { animation: comboPop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1); }
+    @keyframes comboPop { 0% { transform: scale(1.5); } 100% { transform: scale(1); } }
+    .combo-label {
+      font-family: var(--s-font-mono);
+      font-size: clamp(9px, 1.6vw, 11px);
+      letter-spacing: 0.32em;
+      text-transform: uppercase;
+      color: var(--s-fg-tertiary);
+    }
+    .combo-bar {
+      width: 100%;
+      height: 1px;
+      background: var(--s-fg);
+      transform-origin: 50% 50%;
+      transform: scaleX(0);
+    }
+    .powerups {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+      min-height: 18px;
+    }
+    .pu {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 8px;
+      border: 1px solid var(--s-border);
+      border-radius: 2px;
+      background: rgba(0, 0, 0, 0.5);
+      font-family: var(--s-font-mono);
+      font-size: clamp(9px, 1.5vw, 11px);
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--s-fg-secondary);
+    }
+    .pu.on { display: inline-flex; }
+    .pu.low { animation: meterAlarm 0.25s steps(2, jump-none) infinite; }
+    .pu-time { color: var(--s-fg); font-variant-numeric: tabular-nums; min-width: 3.2ch; text-align: right; }
 
     #touch-controls {
       position: fixed;
@@ -524,22 +768,19 @@
       justify-content: flex-end;
       align-items: flex-end;
       gap: clamp(12px, 3vw, 18px);
-      padding: clamp(18px, 4vw, 32px) clamp(16px, 4.5vw, 32px) clamp(28px, 6vw, 44px);
+      padding: clamp(18px, 4vw, 32px) max(clamp(16px, 4.5vw, 32px), var(--safe-right)) max(clamp(28px, 6vw, 44px), var(--safe-bottom)) clamp(16px, 4.5vw, 32px);
       pointer-events: none;
       transition: opacity 0.35s ease;
     }
-    #touch-controls.visible { display: flex; }
-    #touch-controls.dim { opacity: 0.35; }
+    body.touch.is-playing #touch-controls { display: flex; }
     #touch-controls.visible .touch-btn {
       animation: touchBtnIn 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
     }
-    #touch-controls.visible .focus-btn { animation-delay: 0ms; }
-    #touch-controls.visible .blast-btn { animation-delay: 70ms; }
+    #touch-controls .blast-btn { animation-delay: 70ms; }
     @keyframes touchBtnIn {
       0%   { opacity: 0; transform: translateY(16px) scale(0.85); }
       100% { opacity: 1; transform: translateY(0) scale(1); }
     }
-
     .touch-btn {
       --charge: 100;
       position: relative;
@@ -580,12 +821,9 @@
       -webkit-mask: radial-gradient(circle, transparent 71%, #000 73%);
               mask: radial-gradient(circle, transparent 71%, #000 73%);
       pointer-events: none;
-      transition: background 0.18s ease;
     }
     .touch-btn.ready::before {
-      background: conic-gradient(from -90deg,
-        rgba(255, 255, 255, 0.95) 100%,
-        rgba(255, 255, 255, 0.95) 0);
+      background: rgba(255, 255, 255, 0.95);
       animation: touchBtnReadyPulse 2.4s ease-in-out infinite;
     }
     @keyframes touchBtnReadyPulse {
@@ -607,41 +845,24 @@
       color: var(--s-fg-tertiary);
       z-index: 1;
     }
-    .touch-btn.active {
+    .touch-btn.active, .touch-btn.engaged {
       transform: scale(0.94);
       background: rgba(255, 255, 255, 0.16);
       border-color: var(--s-fg);
     }
-    .touch-btn.active .touch-btn-text { color: var(--s-fg); }
-    .touch-btn.disabled {
-      opacity: 0.32;
-      filter: grayscale(0.4);
-    }
+    .touch-btn.active .touch-btn-text, .touch-btn.engaged .touch-btn-text { color: var(--s-fg); }
+    .touch-btn.disabled { opacity: 0.32; }
     .touch-btn.cooling { opacity: 0.55; }
-    .touch-btn.overheat {
-      border-color: rgba(255, 255, 255, 0.6);
-      animation: touchBtnOverheat 0.5s ease-in-out infinite;
-    }
-    @keyframes touchBtnOverheat {
-      0%, 100% { background: rgba(40, 40, 40, 0.7); }
-      50%      { background: rgba(80, 80, 80, 0.7); }
-    }
     @media (orientation: landscape) and (max-height: 480px) {
-      #touch-controls {
-        padding: 8px 14px;
-        gap: 10px;
-      }
+      #touch-controls { padding: 8px max(14px, var(--safe-right)) max(8px, var(--safe-bottom)) 14px; gap: 10px; }
     }
     @media (max-width: 360px) {
       #touch-controls { gap: 8px; padding: 10px; }
     }
 
-    body.touch canvas { cursor: default; }
-    body.no-touch canvas { cursor: crosshair; }
-
     #pauseBtn {
       position: fixed;
-      top: clamp(10px, 2vh, 18px);
+      top: max(clamp(10px, 2vh, 18px), var(--safe-top));
       left: 50%;
       transform: translateX(-50%);
       z-index: 6;
@@ -664,7 +885,7 @@
                   transform 0.12s ease, box-shadow 0.18s ease;
       padding: 0;
     }
-    #pauseBtn.visible { display: inline-flex; }
+    body.is-playing #pauseBtn { display: inline-flex; }
     #pauseBtn:hover, #pauseBtn:focus-visible {
       background: rgba(255, 255, 255, 0.12);
       border-color: rgba(255, 255, 255, 0.55);
@@ -685,84 +906,69 @@
       background: var(--s-fg);
       border-radius: 1px;
     }
-
     @media (max-width: 540px) {
-      #pauseBtn {
-        top: 6px;
-      }
+      #pauseBtn { top: max(6px, var(--safe-top)); }
     }
 
-    .pause-actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      justify-content: center;
-      margin-top: 22px;
-    }
-    .pause-actions .btn {
-      margin-top: 0;
-      min-width: 0;
-      flex: 1 1 140px;
-      max-width: 220px;
-    }
-    .btn.ghost {
-      background: transparent;
-      color: var(--s-fg);
-      border: 1px solid rgba(255, 255, 255, 0.4);
-    }
-    .btn.ghost::before { background: rgba(255, 255, 255, 0.12); }
-    .btn.ghost:hover, .btn.ghost:focus-visible {
-      color: var(--s-fg);
-      border-color: var(--s-fg);
-      box-shadow:
-        0 0 0 1px rgba(255, 255, 255, 0.18),
-        0 12px 36px rgba(255, 255, 255, 0.10);
-    }
-
-    .overlay-card-ghost {
-      position: absolute;
-      inset: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      pointer-events: none;
-      overflow: hidden;
-      font-family: var(--s-font-display);
-      font-weight: 800;
-      font-size: clamp(140px, 38vw, 320px);
-      color: rgba(255, 255, 255, 0.024);
-      letter-spacing: 0.18em;
-      white-space: nowrap;
+    #mobile-hint {
+      position: fixed;
+      bottom: max(clamp(12px, 3vh, 28px), var(--safe-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 4;
+      font-family: var(--s-font-mono);
+      font-size: clamp(.6rem, 1.4vw, .72rem);
+      color: var(--s-fg-dim);
+      letter-spacing: 0.22em;
       text-transform: uppercase;
-      user-select: none;
-      z-index: 0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 1s ease;
+      text-align: center;
+      padding: 0 24px;
+      width: max-content;
+      max-width: 90vw;
     }
-    .overlay-card > *:not(.overlay-card-ghost):not(.overlay-card-corner) {
-      position: relative;
-      z-index: 1;
-    }
-
-    .controls-key.touch {
-      letter-spacing: 0.18em;
-    }
+    body.is-playing #mobile-hint.show { opacity: 1; }
 
     @keyframes scoreLossPulse {
-      0%   { color: var(--s-fg); }
-      40%  { color: rgba(255, 170, 170, 1); }
-      100% { color: var(--s-fg); }
+      0%   { color: var(--s-fg); text-decoration: none; }
+      30%  { color: #000; background: var(--s-fg); }
+      100% { color: var(--s-fg); background: transparent; }
     }
     .score-loss { animation: scoreLossPulse 0.6s ease-out; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .banner.show { animation-duration: 2.4s; }
+      .overlay-card::before { animation: none; }
+    }
   </style>
 </head>
-<body>
+<body class="no-touch">
 
-<canvas id="c"></canvas>
+<canvas id="c" tabindex="-1" aria-label="Zenith Approach play field"></canvas>
 
 <audio id="bgm" preload="auto" loop playsinline aria-hidden="true">
-  <source src="/assets/Zenith_Approach.mp3" type="audio/mpeg">
+  <source id="bgmSource" src="/assets/Zenith_Approach.mp3" type="audio/mpeg">
 </audio>
 
-<div id="hud" style="display:none">
+<div id="fxLayer" aria-hidden="true"></div>
+
+<div class="center-stack" aria-hidden="true">
+  <div class="banner" id="banner"><span class="banner-title" id="bannerTitle"></span><span class="banner-sub" id="bannerSub"></span></div>
+  <div class="combo" id="combo">
+    <span class="combo-value" id="comboValue">0</span><span class="combo-label">&times; combo</span>
+  </div>
+  <div class="combo-bar" id="comboBar"></div>
+  <div class="powerups" id="powerups">
+    <span class="pu" data-pu="focus"><span>Focus</span><span class="pu-time"></span></span>
+    <span class="pu" data-pu="rapid"><span>Rapid</span><span class="pu-time"></span></span>
+    <span class="pu" data-pu="spread"><span>Spread</span><span class="pu-time"></span></span>
+    <span class="pu" data-pu="shield"><span>Shield</span><span class="pu-time"></span></span>
+  </div>
+</div>
+
+<div id="hud">
   <div class="col">
     <div class="row"><span class="label">Score</span><span class="value" id="hScore">0</span></div>
     <div class="row"><span class="label">Best</span><span class="value dim" id="hBest">0</span></div>
@@ -772,20 +978,24 @@
   <div class="col right">
     <div class="row"><span class="label">Level</span><span class="value" id="hLevel">1</span></div>
     <div class="meter">
+      <span class="meter-label">Approach</span>
+      <div class="blast-bar"><div class="blast-fill" id="approachFill"></div></div>
+    </div>
+    <div class="meter">
       <span class="meter-label">Lives</span>
-      <div id="hLives" class="lives-row" aria-label="Lives"></div>
+      <div id="hLives" class="lives-row" role="img" aria-label="Lives"></div>
     </div>
     <div class="meter">
       <span class="meter-label">Heat</span>
-      <div class="blast-bar"><div class="blast-fill" id="heatFill" style="width:0%"></div></div>
+      <div class="blast-bar"><div class="blast-fill" id="heatFill"></div></div>
     </div>
     <div class="meter">
       <span class="meter-label">Blast</span>
-      <div class="blast-bar"><div class="blast-fill" id="blastFill" style="width:100%"></div></div>
+      <div class="blast-bar"><div class="blast-fill" id="blastFill"></div></div>
     </div>
     <div class="meter">
       <span class="meter-label">Focus</span>
-      <div class="blast-bar"><div class="blast-fill" id="focusFill" style="width:100%"></div></div>
+      <div class="blast-bar"><div class="blast-fill" id="focusFill"></div></div>
     </div>
     <div id="hStorm">Calm</div>
   </div>
@@ -799,11 +1009,18 @@
     <span class="overlay-card-corner br"></span>
     <span class="overlay-card-ghost" aria-hidden="true">Z</span>
 
-    <p class="eyebrow">Surya &middot; arcade module 01</p>
+    <p class="eyebrow">Surya &middot; arcade module 01 &middot; 3D</p>
     <h1 aria-label="Zenith Approach"><span>ZENITH</span><span>APPROACH</span></h1>
     <div class="sub">Survive the approach</div>
-    <button class="btn" id="startBtn">Launch</button>
+    <p class="boot-status" id="bootStatus" role="status">Initialising 3D engine</p>
+    <noscript><p class="boot-status failed">JavaScript is required to fly</p></noscript>
+    <div>
+      <button class="btn" id="startBtn" type="button" disabled>Launch</button>
+    </div>
     <div class="controls" id="controlsCheatSheet" aria-label="Controls"></div>
+    <div class="toggle-row">
+      <button class="chip-btn" type="button" data-action="mute">Sound <span class="chip-state">On</span></button>
+    </div>
   </div>
 </div>
 
@@ -817,29 +1034,30 @@
 
     <p class="eyebrow">Telemetry &middot; mission report</p>
     <h1 aria-label="Mission Over"><span>MISSION</span><span>OVER</span></h1>
-    <div class="sub">Run terminated</div>
+    <div class="sub" id="oReason">Hull breached</div>
+    <div class="score-rank" id="oRank" aria-label="Rank">D</div>
     <div class="score-line"><span>Score</span> <span id="oScore">0</span></div>
     <div class="score-line"><span>Best</span> <span id="oBest">0</span></div>
+    <div class="score-line muted"><span>Level</span> <span id="oLevel">1</span></div>
     <div class="score-line muted"><span>Grazes</span> <span id="oGraze">0</span></div>
     <div class="score-line muted"><span>Escapes</span> <span id="oEscapes">0</span></div>
     <div class="score-line muted"><span>Time Alive</span> <span id="oTime">00:00</span></div>
     <div class="score-line muted"><span>Max Combo</span> <span id="oMaxCombo">0</span></div>
-    <div class="score-line muted"><span>Rank</span> <span id="oRank">D</span></div>
-    <div class="score-line new-best" id="oNewBest" style="display:none">&raquo; new record &laquo;</div>
+    <div class="score-line new-best" id="oNewBest" hidden>&raquo; new record &laquo;</div>
     <div class="pause-actions">
-      <button class="btn" id="retryBtn">Retry</button>
-      <button class="btn ghost" id="menuBtn">Main Menu</button>
+      <button class="btn" id="retryBtn" type="button">Retry</button>
+      <button class="btn ghost" id="menuBtn" type="button">Main Menu</button>
     </div>
   </div>
 </div>
 
 <div id="touch-controls" aria-label="Touch controls">
   <button class="touch-btn focus-btn" id="btnFocus" type="button" aria-label="Focus">
-    <span class="touch-btn-glyph">&#9678;</span>
+    <span class="touch-btn-glyph" aria-hidden="true">&#9678;</span>
     <span class="touch-btn-text">Focus</span>
   </button>
   <button class="touch-btn blast-btn" id="btnBlast" type="button" aria-label="Blast">
-    <span class="touch-btn-glyph">&#10070;</span>
+    <span class="touch-btn-glyph" aria-hidden="true">&#10070;</span>
     <span class="touch-btn-text">Blast</span>
   </button>
 </div>
@@ -860,13 +1078,16 @@
 
     <p class="eyebrow">Standby &middot; mission paused</p>
     <h1 aria-label="Paused"><span>PAUSED</span></h1>
-    <div class="sub">Awaiting your signal</div>
+    <div class="sub" id="pReason">Awaiting your signal</div>
     <div class="score-line"><span>Score</span> <span id="pScore">0</span></div>
     <div class="score-line muted"><span>Level</span> <span id="pLevel">1</span></div>
     <div class="score-line muted"><span>Time</span> <span id="pTime">00:00</span></div>
     <div class="pause-actions">
-      <button class="btn primary" id="resumeBtn">Resume</button>
-      <button class="btn ghost" id="quitBtn">Quit Run</button>
+      <button class="btn" id="resumeBtn" type="button">Resume</button>
+      <button class="btn ghost" id="quitBtn" type="button">Abort Run</button>
+    </div>
+    <div class="toggle-row">
+      <button class="chip-btn" type="button" data-action="mute">Sound <span class="chip-state">On</span></button>
     </div>
   </div>
 </div>
@@ -874,1657 +1095,33 @@
 <div id="mobile-hint"></div>
 
 <script>
-(() => {
-'use strict';
-
-const cvs = document.getElementById('c');
-const ctx = cvs.getContext('2d', { alpha: false });
-let W, H, cx, cy;
-let dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-function resize() {
-  W = window.innerWidth;
-  H = window.innerHeight;
-  cvs.width  = W * dpr;
-  cvs.height = H * dpr;
-  cvs.style.width  = W + 'px';
-  cvs.style.height = H + 'px';
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  cx = W / 2;
-  cy = H / 2;
-}
-resize();
-window.addEventListener('resize', resize);
-
-let audioCtx;
-function ensureAudio() { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
-
-function playTone(freq, dur, type, vol) {
-  if (!audioCtx) return;
-  const o = audioCtx.createOscillator();
-  const g = audioCtx.createGain();
-  o.type = type || 'sine';
-  o.frequency.setValueAtTime(freq, audioCtx.currentTime);
-  o.frequency.exponentialRampToValueAtTime(freq * 0.25, audioCtx.currentTime + dur);
-  g.gain.setValueAtTime(vol || 0.15, audioCtx.currentTime);
-  g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
-  o.connect(g).connect(audioCtx.destination);
-  o.start(); o.stop(audioCtx.currentTime + dur);
-}
-
-function playNoise(dur, vol) {
-  if (!audioCtx) return;
-  const buf = audioCtx.createBuffer(1, audioCtx.sampleRate * dur, audioCtx.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  const s = audioCtx.createBufferSource();
-  const g = audioCtx.createGain();
-  const f = audioCtx.createBiquadFilter();
-  s.buffer = buf;
-  f.type = 'lowpass';
-  f.frequency.setValueAtTime(800, audioCtx.currentTime);
-  f.frequency.exponentialRampToValueAtTime(20, audioCtx.currentTime + dur);
-  g.gain.setValueAtTime(vol || 0.2, audioCtx.currentTime);
-  g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
-  s.connect(f).connect(g).connect(audioCtx.destination);
-  s.start(); s.stop(audioCtx.currentTime + dur);
-}
-
-const STAR_LAYERS = 3;
-const STAR_COUNTS = [80, 50, 25];
-const STAR_SPEEDS = [0.15, 0.35, 0.7];
-const STAR_SIZES  = [0.8, 1.2, 1.8];
-let starLayers = [];
-
-function initStars() {
-  starLayers = [];
-  for (let l = 0; l < STAR_LAYERS; l++) {
-    const arr = [];
-    for (let i = 0; i < STAR_COUNTS[l]; i++) {
-      arr.push({ x: Math.random() * W, y: Math.random() * H });
+(function () {
+  var settled = false;
+  function fail(reason, leave) {
+    if (settled || window.__zenithBoot) return;
+    settled = true;
+    var el = document.getElementById('bootStatus');
+    var btn = document.getElementById('startBtn');
+    if (el) {
+      el.className = 'boot-status failed';
+      el.textContent = reason;
     }
-    starLayers.push(arr);
-  }
-}
-initStars();
-
-function drawStars(dt) {
-  for (let l = 0; l < STAR_LAYERS; l++) {
-    const spd = STAR_SPEEDS[l];
-    const sz  = STAR_SIZES[l];
-    const alpha = 0.2 + l * 0.25;
-    ctx.fillStyle = `rgba(255,255,255,${alpha})`;
-    for (const s of starLayers[l]) {
-      s.y += spd * dt * 0.06 * gameSpeed;
-      if (s.y > H) { s.y = -2; s.x = Math.random() * W; }
-      ctx.fillRect(s.x, s.y, sz, sz);
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = leave ? 'Back to site' : 'Reload';
+      btn.addEventListener('click', function () {
+        if (leave) window.location.href = '/';
+        else window.location.reload();
+      });
     }
   }
-}
-
-const MAX_BULLETS  = 80;
-const MAX_ENEMY_BULLETS = 50;
-const MAX_ENEMIES  = 30;
-const MAX_PARTICLES = 300;
-const MAX_PICKUPS  = 6;
-
-const bx = new Float32Array(MAX_BULLETS);
-const by = new Float32Array(MAX_BULLETS);
-const bvx = new Float32Array(MAX_BULLETS);
-const bvy = new Float32Array(MAX_BULLETS);
-const bActive = new Uint8Array(MAX_BULLETS);
-let bulletCount = 0;
-
-function spawnBullet(x, y, vy, vx) {
-  for (let i = 0; i < MAX_BULLETS; i++) {
-    if (!bActive[i]) {
-      bx[i] = x; by[i] = y; bvy[i] = vy; bvx[i] = vx || 0;
-      bActive[i] = 1;
-      bulletCount++;
-      return;
-    }
-  }
-}
-
-const ebx = new Float32Array(MAX_ENEMY_BULLETS);
-const eby = new Float32Array(MAX_ENEMY_BULLETS);
-const ebvx = new Float32Array(MAX_ENEMY_BULLETS);
-const ebvy = new Float32Array(MAX_ENEMY_BULLETS);
-const ebActive = new Uint8Array(MAX_ENEMY_BULLETS);
-
-function spawnEnemyBullet(x, y, tx, ty) {
-  const a = Math.atan2(ty - y, tx - x);
-  const spd = (2.8 + level * 0.15) * (stormActive ? 1.15 : 1);
-  for (let i = 0; i < MAX_ENEMY_BULLETS; i++) {
-    if (!ebActive[i]) {
-      ebx[i] = x; eby[i] = y;
-      ebvx[i] = Math.cos(a) * spd;
-      ebvy[i] = Math.sin(a) * spd;
-      ebActive[i] = 1;
-      return;
-    }
-  }
-}
-
-function spawnEnemyBulletVelocity(x, y, vx, vy) {
-  for (let i = 0; i < MAX_ENEMY_BULLETS; i++) {
-    if (!ebActive[i]) {
-      ebx[i] = x; eby[i] = y;
-      ebvx[i] = vx;
-      ebvy[i] = vy;
-      ebActive[i] = 1;
-      return;
-    }
-  }
-}
-
-function spawnRadialBurst(x, y, count, speed) {
-  for (let i = 0; i < count; i++) {
-    const a = (i / count) * Math.PI * 2;
-    spawnEnemyBulletVelocity(x, y, Math.cos(a) * speed, Math.sin(a) * speed);
-  }
-}
-
-const ET = { ASTEROID: 0, SPEEDER: 1, TANK: 2, SHOOTER: 3 };
-
-const director = {
-  scoreAtLast: 0,
-  intervalTimer: 0,
-  damageTimer: 0,
-  performance: 0.4,
-  spawnCooldown: 1200,
-  recentTypes: [],
-  formationTimer: 22000,
-};
-
-function resetDirector() {
-  director.scoreAtLast = 0;
-  director.intervalTimer = 0;
-  director.damageTimer = 9999;
-  director.performance = 0.4;
-  director.spawnCooldown = 1200;
-  director.recentTypes.length = 0;
-  director.formationTimer = 22000;
-}
-
-function updateDirector(dt) {
-  director.damageTimer += dt;
-  director.intervalTimer += dt;
-  if (director.intervalTimer >= 2500) {
-    const scoreGain = Math.max(0, score - director.scoreAtLast);
-    const scoreRate = scoreGain / 2.5;
-    const noDmgBonus = Math.min(director.damageTimer / 14000, 0.30);
-    const comboBonus = Math.min(combo / 25, 0.25);
-    const hpPenalty  = (ship.maxHp - ship.hp) * 0.12;
-    let perf = scoreRate / 280 + noDmgBonus + comboBonus - hpPenalty;
-    perf = Math.max(0, Math.min(1, perf));
-    director.performance = director.performance * 0.6 + perf * 0.4;
-    director.scoreAtLast = score;
-    director.intervalTimer = 0;
-  }
-}
-
-function rollSpawnInterval() {
-  const levelFactor = Math.max(0.55, 1 - (level - 1) * 0.05);
-  const perfFactor = 1.25 - director.performance * 0.60;
-  const stormFactor = stormActive ? 0.80 : 1.0;
-  const jitter = 0.85 + Math.random() * 0.30;
-  const ms = 2200 * levelFactor * perfFactor * stormFactor * jitter;
-  return Math.max(800, ms);
-}
-
-function pickEnemyType() {
-  const perf = director.performance;
-  const weights = {};
-  weights[ET.ASTEROID] = 1.00;
-  weights[ET.SPEEDER]  = level >= 2 ? (0.30 + perf * 0.40) : 0;
-  weights[ET.TANK]     = level >= 3 ? (0.20 + perf * 0.20) : 0;
-  weights[ET.SHOOTER]  = level >= 4 ? (0.15 + perf * 0.25) : 0;
-
-  const recent = director.recentTypes;
-  if (recent.length >= 3) {
-    const last = recent.slice(-3);
-    if (last[0] === last[1] && last[1] === last[2]) {
-      weights[last[0]] *= 0.18;
-    }
-  }
-
-  let total = 0;
-  for (const k in weights) total += weights[k];
-  let r = Math.random() * total;
-  let chosen = ET.ASTEROID;
-  for (const k in weights) {
-    r -= weights[k];
-    if (r <= 0) { chosen = +k; break; }
-  }
-  director.recentTypes.push(chosen);
-  if (director.recentTypes.length > 5) director.recentTypes.shift();
-  return chosen;
-}
-
-function pickSafeSpawnX(sz) {
-  const shipX = ship.x;
-  const safeZone = Math.max(80, ship.w * 4);
-  for (let i = 0; i < 6; i++) {
-    const x = sz + Math.random() * (W - sz * 2);
-    if (Math.abs(x - shipX) > safeZone) return x;
-  }
-  return shipX < W * 0.5
-    ? Math.min(W - sz, W - sz - 30 - Math.random() * 80)
-    : Math.max(sz, sz + 30 + Math.random() * 80);
-}
-
-function activeEnemyCount() {
-  let n = 0;
-  for (let i = 0; i < enemies.length; i++) if (enemies[i].active) n++;
-  return n;
-}
-
-function trySpawnFormation() {
-  const live = activeEnemyCount();
-  if (live > 4) return false;
-  if (ship.hp <= 1) return false;
-
-  const choice = Math.random();
-  const count = 3;
-  if (choice < 0.34) {
-    const centerX = clamp01(0.2 + Math.random() * 0.6) * W;
-    for (let i = 0; i < count; i++) {
-      const offset = (i - 1) * 90;
-      const yOff = Math.abs(i - 1) * 60;
-      createEnemy(ET.ASTEROID, centerX + offset, -40 - yOff);
-    }
-  } else if (choice < 0.68) {
-    const gap = (W - 120) / 4;
-    for (let i = 0; i < count; i++) {
-      const x = 60 + gap * (i + 1);
-      const type = (i === 1 && level >= 2) ? ET.SPEEDER : ET.ASTEROID;
-      createEnemy(type, x, -50 - Math.random() * 30);
-    }
-  } else {
-    const centerX = clamp01(0.25 + Math.random() * 0.5) * W;
-    for (let i = 0; i < count; i++) {
-      createEnemy(ET.ASTEROID,
-        centerX + (Math.random() - 0.5) * 110,
-        -40 - Math.random() * 70);
-    }
-  }
-  return true;
-}
-
-function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
-
-const enemies = [];
-function createEnemy(forceType, forceX, forceY) {
-  if (enemies.length >= MAX_ENEMIES) return;
-  const type = forceType !== undefined ? forceType : pickEnemyType();
-  let sz, spd, hp, rot, drift, shootInterval = 0;
-  const eliteChance = Math.min(0.12 + level * 0.006, 0.28);
-  const elite = Math.random() < eliteChance;
-  switch (type) {
-    case ET.SPEEDER:
-      sz = 10 + Math.random() * 8;
-      spd = (1.4 + Math.random() * 0.8 + level * 0.1) * gameSpeed;
-      hp = 1; drift = (Math.random() - 0.5) * 0.8;
-      rot = (Math.random() - 0.5) * 0.05; break;
-    case ET.TANK:
-      sz = 32 + Math.random() * 18;
-      spd = (0.3 + Math.random() * 0.3 + level * 0.04) * gameSpeed;
-      hp = 3 + Math.floor(level / 3);
-      drift = (Math.random() - 0.5) * 0.15;
-      rot = (Math.random() - 0.5) * 0.015; break;
-    case ET.SHOOTER:
-      sz = 16 + Math.random() * 10;
-      spd = (0.5 + Math.random() * 0.4 + level * 0.05) * gameSpeed;
-      hp = 2; drift = (Math.random() - 0.5) * 0.2;
-      rot = (Math.random() - 0.5) * 0.02;
-      shootInterval = Math.max(1200, 2200 - level * 100); break;
-    default:
-      sz = 18 + Math.random() * (20 + level * 3);
-      spd = (0.6 + Math.random() * 0.8 + level * 0.08) * gameSpeed;
-      hp = level >= 5 ? (Math.random() < 0.3 ? 2 : 1) : 1;
-      drift = (Math.random() - 0.5) * 0.3;
-      rot = (Math.random() - 0.5) * 0.03;
-  }
-
-  if (elite) {
-    hp += type === ET.TANK ? 2 : 1;
-    spd *= type === ET.TANK ? 1.05 : 1.12;
-    sz *= 1.08;
-    if (shootInterval > 0) shootInterval *= 0.82;
-  }
-
-  const pts = [];
-  const n = type === ET.SHOOTER ? 4 : (9 + ((Math.random() * 4) | 0));
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2 + (type === ET.SHOOTER ? 0 : (Math.random() - 0.5) * 0.18);
-    let r;
-    if (type === ET.SHOOTER) {
-      r = sz * (i % 2 === 0 ? 1 : 0.5);
-    } else {
-      const base = 0.68 + Math.random() * 0.34;
-      const spike = Math.random() < 0.18 ? 0.16 : 0;
-      r = sz * (base + spike);
-    }
-    pts.push({ x: Math.cos(a) * r, y: Math.sin(a) * r });
-  }
-
-  const x = forceX !== undefined
-    ? Math.max(sz, Math.min(W - sz, forceX))
-    : pickSafeSpawnX(sz);
-  const y = forceY !== undefined ? forceY : -sz * 2;
-  enemies.push({
-    x, y, sz, spd, angle: 0, rot, pts, hp, maxHp: hp,
-    flash: 0, active: true, drift, type,
-    shootTimer: shootInterval, shootInterval,
-    nearMissed: false, elite,
+  window.__zenithBootFail = fail;
+  window.addEventListener('load', function () {
+    setTimeout(function () { fail('3D engine failed to load'); }, 4000);
   });
-}
-
-const px = new Float32Array(MAX_PARTICLES);
-const py = new Float32Array(MAX_PARTICLES);
-const pvx = new Float32Array(MAX_PARTICLES);
-const pvy = new Float32Array(MAX_PARTICLES);
-const plife = new Float32Array(MAX_PARTICLES);
-const pmaxlife = new Float32Array(MAX_PARTICLES);
-const psz = new Float32Array(MAX_PARTICLES);
-const pActive = new Uint8Array(MAX_PARTICLES);
-
-function spawnParticles(x, y, count, speed, life) {
-  let spawned = 0;
-  for (let i = 0; i < MAX_PARTICLES && spawned < count; i++) {
-    if (!pActive[i]) {
-      const a = Math.random() * Math.PI * 2;
-      const s = Math.random() * speed;
-      px[i] = x; py[i] = y;
-      pvx[i] = Math.cos(a) * s;
-      pvy[i] = Math.sin(a) * s;
-      plife[i] = pmaxlife[i] = life + Math.random() * life * 0.5;
-      psz[i] = 1 + Math.random() * 2.5;
-      pActive[i] = 1;
-      spawned++;
-    }
-  }
-}
-
-const pickups = [];
-function spawnPickup(x, y) {
-  if (pickups.length >= MAX_PICKUPS) return;
-  const r = Math.random();
-  let type;
-  if (r < 0.20) type = 'hp';
-  else if (r < 0.50) type = 'blast';
-  else if (r < 0.70) type = 'rapid';
-  else if (r < 0.88) type = 'spread';
-  else type = 'shield';
-  pickups.push({ x, y, type, sz: 10, life: 5000, active: true });
-}
-
-const floats = [];
-function addFloat(x, y, text, dur, alert) {
-  floats.push({ x, y, text, life: dur || 800, maxLife: dur || 800, alert: !!alert });
-}
-
-const ship = {
-  x: 0, y: 0,
-  vx: 0, vy: 0,
-  targetX: 0, targetY: 0,
-  w: 18, h: 22,
-  hp: 3, maxHp: 3,
-  invuln: 0,
-  trail: [],
-  bank: 0,
-  thrustNorm: 0,
-};
-
-const MAX_SHIP_SPEED = 1.55;
-
-function drawShip() {
-  const { x, y, w, h, invuln, bank, thrustNorm } = ship;
-  if (invuln > 0 && Math.floor(invuln / 80) % 2 === 0) return;
-
-  for (let i = ship.trail.length - 1; i >= 0; i--) {
-    const t = ship.trail[i];
-    const a = i / ship.trail.length;
-    const sz = 1.5 + a * (1.2 + thrustNorm * 1.8);
-    ctx.fillStyle = `rgba(255,255,255,${a * (0.18 + thrustNorm * 0.35)})`;
-    ctx.fillRect(t.x - sz * 0.5, t.y - sz * 0.5, sz, sz);
-  }
-
-  ctx.save();
-  ctx.translate(x, y);
-
-  if (thrustNorm > 0.08) {
-    const glowR = w * (1.6 + thrustNorm * 1.5);
-    const haloGrad = ctx.createRadialGradient(0, h * 0.2, 0, 0, h * 0.2, glowR);
-    haloGrad.addColorStop(0, `rgba(255,255,255,${0.10 + thrustNorm * 0.18})`);
-    haloGrad.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = haloGrad;
-    ctx.beginPath();
-    ctx.arc(0, h * 0.2, glowR, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  ctx.rotate(bank);
-
-  if (shieldTimer > 0) {
-    const sa = shieldTimer < 1000 ? (Math.sin(shieldTimer * 0.015) * 0.3 + 0.3) : 0.4;
-    ctx.strokeStyle = `rgba(255,255,255,${sa})`;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(0, 0, w * 1.8, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  if (focusActive) {
-    ctx.strokeStyle = `rgba(255,255,255,${0.25 + Math.sin(Date.now() * 0.02) * 0.15})`;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(0, 0, w * 2.2, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  ctx.fillStyle = 'rgba(255,255,255,0.06)';
-  ctx.beginPath();
-  ctx.arc(0, 4, w * 1.5, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.moveTo(0, -h);
-  ctx.lineTo(-w, h * 0.6);
-  ctx.lineTo(-w * 0.3, h * 0.3);
-  ctx.lineTo(0, h * 0.5);
-  ctx.lineTo(w * 0.3, h * 0.3);
-  ctx.lineTo(w, h * 0.6);
-  ctx.closePath();
-  const hullGrad = ctx.createLinearGradient(0, -h, 0, h * 0.6);
-  if (overheated) {
-    hullGrad.addColorStop(0, '#aaa'); hullGrad.addColorStop(1, '#555');
-  } else {
-    hullGrad.addColorStop(0, '#ffffff'); hullGrad.addColorStop(1, '#c8c8c8');
-  }
-  ctx.fillStyle = hullGrad;
-  ctx.fill();
-  ctx.strokeStyle = overheated ? '#aaa' : '#ddd';
-  ctx.lineWidth = 1;
-  ctx.stroke();
-
-  ctx.fillStyle = '#000';
-  ctx.beginPath();
-  ctx.arc(0, -h * 0.2, 3, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.55)';
-  ctx.beginPath();
-  ctx.arc(-1, -h * 0.28, 1.1, 0, Math.PI * 2);
-  ctx.fill();
-
-  const baseSpread = 4 + thrustNorm * 3.5;
-  const flicker = (3 + Math.random() * 4) * (1 + thrustNorm * 1.4);
-  ctx.fillStyle = `rgba(200,200,200,${0.55 + Math.random() * 0.25 + thrustNorm * 0.15})`;
-  ctx.beginPath();
-  ctx.moveTo(-baseSpread, h * 0.5);
-  ctx.lineTo(0, h * 0.5 + flicker);
-  ctx.lineTo(baseSpread, h * 0.5);
-  ctx.closePath();
-  ctx.fill();
-  if (thrustNorm > 0.12) {
-    const coreSpread = 2 + thrustNorm * 1.2;
-    ctx.fillStyle = `rgba(255,255,255,${0.55 + thrustNorm * 0.35})`;
-    ctx.beginPath();
-    ctx.moveTo(-coreSpread, h * 0.5);
-    ctx.lineTo(0, h * 0.5 + flicker * 0.65);
-    ctx.lineTo(coreSpread, h * 0.5);
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  ctx.strokeStyle = 'rgba(255,255,255,0.32)';
-  ctx.lineWidth = 0.8;
-  ctx.beginPath();
-  ctx.moveTo(-w + 1, h * 0.55);
-  ctx.lineTo(-w * 0.45, h * 0.08);
-  ctx.moveTo(w - 1, h * 0.55);
-  ctx.lineTo(w * 0.45, h * 0.08);
-  ctx.stroke();
-
-  if (overheated) {
-    ctx.strokeStyle = `rgba(255,255,255,${0.3 + Math.sin(Date.now() * 0.01) * 0.3})`;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(0, 0, w * 1.3, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  ctx.restore();
-}
-
-let gameActive = false;
-let score = 0;
-let level = 1;
-const BEST_KEY = 'zenithApproachBest';
-const LEGACY_BEST_KEY = 'voidRunnerBest';
-let bestScore = 0;
-try {
-  const stored = localStorage.getItem(BEST_KEY);
-  const legacy = localStorage.getItem(LEGACY_BEST_KEY);
-  bestScore = parseInt(stored || legacy || '0', 10) || 0;
-  if (!stored && legacy != null) {
-    try { localStorage.setItem(BEST_KEY, legacy); } catch (_) {}
-    try { localStorage.removeItem(LEGACY_BEST_KEY); } catch (_) {}
-  }
-} catch (_) { bestScore = 0; }
-let gameSpeed = 1;
-let blastCharge = 100;
-let blastCooldown = 0;
-let shakeX = 0, shakeY = 0, shakeDur = 0;
-let combo = 0;
-let comboTimer = 0;
-let maxCombo = 0;
-let currentRunMs = 0;
-let isMobile = false;
-let pointerDown = false;
-let rightPointerDown = false;
-let multiTouchHold = false;
-
-let focusCharge = 100;
-const MAX_FOCUS = 100;
-const FOCUS_DRAIN_RATE = 30;
-const FOCUS_RECOVER_RATE = 20;
-let focusActive = false;
-
-let heat = 0;
-const MAX_HEAT = 100;
-const HEAT_PER_SHOT = 10;
-const HEAT_COOL_RATE = 25;
-let overheated = false;
-let overheatTimer = 0;
-const OVERHEAT_DURATION = 1500;
-
-const FIRE_COOLDOWN = 120;
-const HOLD_FIRE_RATE = 300;
-let fireCooldown = 0;
-let holdFireTimer = 0;
-
-let rapidFireTimer = 0;
-let spreadShotTimer = 0;
-let shieldTimer = 0;
-
-let nearMissFlash = 0;
-let nearMissCount = 0;
-let escapeCount = 0;
-let escapeFlash = 0;
-
-let stormTimer = 14000;
-let stormActive = false;
-let stormPulseTimer = 0;
-const STORM_ACTIVE_MS = 8000;
-const STORM_CALM_MS = 14000;
-let stormAnnounceTimer = 0;
-let stormAnnounceText = '';
-
-const LEVEL_SCORES = [0, 200, 500, 1000, 1800, 3000, 4500, 6500, 9000, 12000, Infinity];
-
-let inputX = 0, inputY = 0;
-let hasInput = false;
-
-function fireWeapon() {
-  if (overheated || fireCooldown > 0 || !gameActive || gamePaused) return;
-  const rate = rapidFireTimer > 0 ? FIRE_COOLDOWN * 0.5 : FIRE_COOLDOWN;
-  fireCooldown = rate;
-  heat += HEAT_PER_SHOT;
-  if (spreadShotTimer > 0) {
-    spawnBullet(ship.x, ship.y - ship.h, -7, 0);
-    spawnBullet(ship.x - 6, ship.y - ship.h + 2, -6.8, -1.2);
-    spawnBullet(ship.x + 6, ship.y - ship.h + 2, -6.8, 1.2);
-    playTone(1400, 0.05, 'square', 0.05);
-  } else {
-    spawnBullet(ship.x - 5, ship.y - ship.h, -7, 0);
-    spawnBullet(ship.x + 5, ship.y - ship.h, -7, 0);
-    playTone(1200, 0.05, 'square', 0.04);
-  }
-  if (heat >= MAX_HEAT) {
-    overheated = true;
-    overheatTimer = OVERHEAT_DURATION;
-    heat = MAX_HEAT;
-    playTone(200, 0.3, 'sawtooth', 0.08);
-  }
-}
-
-function onPointerStart(ex, ey, isSecondary) {
-  ensureAudio();
-  hasInput = true;
-  inputX = ex; inputY = ey;
-  if (isSecondary) {
-    rightPointerDown = true;
-  } else {
-    pointerDown = true;
-    if (gameActive) fireWeapon();
-  }
-}
-function onPointerMove(ex, ey) {
-  if (!hasInput) return;
-  inputX = ex; inputY = ey;
-}
-function onPointerEnd(isSecondary) {
-  if (isSecondary) {
-    rightPointerDown = false;
-  } else {
-    pointerDown = false;
-    holdFireTimer = 0;
-  }
-}
-
-cvs.addEventListener('mousedown', e => {
-  if (e.button === 2) {
-    onPointerStart(e.clientX, e.clientY, true);
-  } else if (e.button === 0) {
-    onPointerStart(e.clientX, e.clientY, false);
-  }
-});
-window.addEventListener('mousemove', e => { onPointerMove(e.clientX, e.clientY); });
-window.addEventListener('mouseup', e => {
-  if (e.button === 2) onPointerEnd(true);
-  if (e.button === 0) onPointerEnd(false);
-});
-cvs.addEventListener('contextmenu', e => e.preventDefault());
-
-cvs.addEventListener('touchstart', e => {
-  e.preventDefault();
-  const t = e.touches[0];
-  if (t) onPointerStart(t.clientX, t.clientY, false);
-}, { passive: false });
-cvs.addEventListener('touchmove', e => {
-  e.preventDefault();
-  const t = e.touches[0];
-  if (t) onPointerMove(t.clientX, t.clientY);
-}, { passive: false });
-cvs.addEventListener('touchend', e => {
-  e.preventDefault();
-  if (e.touches.length === 0) onPointerEnd(false);
-}, { passive: false });
-
-const keys = {};
-window.addEventListener('keydown', e => {
-  keys[e.code] = true;
-  if (e.code === 'Space' && gameActive) { e.preventDefault(); triggerBlast(); }
-});
-window.addEventListener('keyup', e => { keys[e.code] = false; });
-
-const TOUCH_UA_RE = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile|Tablet|Silk/i;
-function detectTouchDevice() {
-  const ua = navigator.userAgent || '';
-  const uaMatch = TOUCH_UA_RE.test(ua);
-  const hasTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints || 0) > 0;
-  const coarse = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || false;
-  const fineHover = (window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches) || false;
-  if (uaMatch) return true;
-  if (hasTouch && (coarse || !fineHover)) return true;
-  return false;
-}
-isMobile = detectTouchDevice();
-document.body.classList.toggle('touch', isMobile);
-document.body.classList.toggle('no-touch', !isMobile);
-
-const hintEl = document.getElementById('mobile-hint');
-function updateHint() {
-  hintEl.textContent = isMobile
-    ? 'Drag to move · Use on-screen controls'
-    : 'Mouse / WASD move · Click fire · Space blast · Shift focus';
-}
-updateHint();
-
-const cheatSheetEl = document.getElementById('controlsCheatSheet');
-function renderCheatSheet() {
-  if (!cheatSheetEl) return;
-  const rows = isMobile ? [
-    ['Drag / Hold',  'Move &amp; fire'],
-    ['Blast button', 'Clear field'],
-    ['Focus button', 'Hold to slow time'],
-    ['Pause icon',   'Pause &middot; Esc'],
-  ] : [
-    ['Mouse / WASD',    'Move'],
-    ['Click / Hold',    'Fire'],
-    ['Space',           'Blast'],
-    ['Shift / R-mouse', 'Focus'],
-    ['Esc',             'Pause'],
-  ];
-  cheatSheetEl.innerHTML = rows.map(([k, l]) =>
-    `<span class="controls-key${isMobile ? ' touch' : ''}">${k}</span><span class="controls-label">${l}</span>`
-  ).join('');
-}
-renderCheatSheet();
-
-const touchControlsEl = document.getElementById('touch-controls');
-
-let resizeDetectTimer = 0;
-window.addEventListener('resize', () => {
-  clearTimeout(resizeDetectTimer);
-  resizeDetectTimer = setTimeout(() => {
-    const next = detectTouchDevice();
-    if (next !== isMobile) {
-      isMobile = next;
-      document.body.classList.toggle('touch', isMobile);
-      document.body.classList.toggle('no-touch', !isMobile);
-      touchControlsEl.classList.toggle('visible', isMobile && gameActive);
-      renderCheatSheet();
-      updateHint();
-    }
-  }, 200);
-});
-
-const btnBlast  = document.getElementById('btnBlast');
-const btnFocus  = document.getElementById('btnFocus');
-const TOUCH_FOCUS_MS = 1500;
-let touchFocusRemaining = 0;
-
-function bindTouchButton(el, onDown, onUp) {
-  const press = (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    ensureAudio();
-    el.classList.add('active');
-    if (onDown) onDown();
-  };
-  const release = (e) => {
-    if (e) { e.preventDefault(); e.stopPropagation(); }
-    el.classList.remove('active');
-    if (onUp) onUp();
-  };
-  el.addEventListener('touchstart', press, { passive: false });
-  el.addEventListener('touchend', release, { passive: false });
-  el.addEventListener('touchcancel', release, { passive: false });
-  el.addEventListener('mousedown', press);
-  el.addEventListener('mouseup', release);
-  el.addEventListener('mouseleave', release);
-  el.addEventListener('click', e => e.preventDefault());
-}
-
-bindTouchButton(btnBlast,
-  () => { if (gameActive && !gamePaused) triggerBlast(); },
-  null
-);
-bindTouchButton(btnFocus,
-  () => {
-    if (!gameActive || gamePaused) return;
-    if (touchFocusRemaining > 0) return;
-    if (focusCharge < 8) return;
-    touchFocusRemaining = TOUCH_FOCUS_MS;
-    playTone(720, 0.05, 'sine', 0.04);
-  },
-  null
-);
-
-function getPhaseScoreMultiplier() {
-  return stormActive ? 1.5 : 1;
-}
-
-function computeRank() {
-  const grazeBonus = nearMissCount * 30;
-  const comboBonus = maxCombo * 60;
-  const survivalBonus = Math.floor(currentRunMs / 1000) * 8;
-  const rankScore = score + grazeBonus + comboBonus + survivalBonus;
-  if (rankScore >= 18000) return 'S';
-  if (rankScore >= 12000) return 'A';
-  if (rankScore >= 8000) return 'B';
-  if (rankScore >= 4500) return 'C';
-  return 'D';
-}
-
-function formatMs(ms) {
-  const totalSec = Math.floor(ms / 1000);
-  const mm = Math.floor(totalSec / 60);
-  const ss = totalSec % 60;
-  return String(mm).padStart(2, '0') + ':' + String(ss).padStart(2, '0');
-}
-
-function triggerBlast() {
-  if (!gameActive || gamePaused || blastCharge < 100 || blastCooldown > 0) return;
-  blastCharge = 0;
-  blastCooldown = 5000;
-  playTone(220, 0.3, 'sine', 0.2);
-  playNoise(0.4, 0.15);
-  shake(12, 400);
-  const phaseMult = getPhaseScoreMultiplier();
-
-  for (let i = enemies.length - 1; i >= 0; i--) {
-    const e = enemies[i];
-    if (e.active) {
-      spawnParticles(e.x, e.y, 15, 3, 500);
-      const basePts = (30 + (e.sz | 0)) * (e.elite ? 1.7 : 1);
-      const pts = Math.round(basePts * phaseMult);
-      score += pts;
-      combo++;
-      comboTimer = 1500;
-      maxCombo = Math.max(maxCombo, combo);
-      addFloat(e.x, e.y, '+' + pts + (stormActive ? ' SURGE' : ''));
-      if (e.elite) {
-        spawnRadialBurst(e.x, e.y, 10, 2.6 + level * 0.08);
-        playTone(280, 0.12, 'triangle', 0.06);
-      }
-      if (Math.random() < (e.elite ? 0.22 : 0.15)) spawnPickup(e.x, e.y);
-      e.active = false;
-    }
-  }
-  ebActive.fill(0);
-
-  blastFlash = 1;
-}
-let blastFlash = 0;
-
-function shake(intensity, dur) {
-  shakeDur = dur;
-  shakeX = intensity;
-  shakeY = intensity;
-}
-
-const hudEl = document.getElementById('hud');
-const hScoreEl = document.getElementById('hScore');
-const hBestEl = document.getElementById('hBest');
-const hComboEl = document.getElementById('hCombo');
-const hRankEl = document.getElementById('hRank');
-const hLevelEl = document.getElementById('hLevel');
-const hLivesEl = document.getElementById('hLives');
-const heatFillEl = document.getElementById('heatFill');
-const blastFillEl = document.getElementById('blastFill');
-const focusFillEl = document.getElementById('focusFill');
-const hStormEl = document.getElementById('hStorm');
-const lifePips = [];
-for (let i = 0; i < ship.maxHp; i++) {
-  const pip = document.createElement('span');
-  pip.className = 'life-pip';
-  hLivesEl.appendChild(pip);
-  lifePips.push(pip);
-}
-
-let lastScoreShown = 0;
-function updateHUD() {
-  if (score !== lastScoreShown) {
-    if (score < lastScoreShown) {
-      hScoreEl.classList.remove('score-loss');
-      void hScoreEl.offsetWidth;
-      hScoreEl.classList.add('score-loss');
-    }
-    lastScoreShown = score;
-  }
-  hScoreEl.textContent = score;
-  hBestEl.textContent = bestScore;
-  hComboEl.textContent = combo;
-  hRankEl.textContent = computeRank();
-  hLevelEl.textContent = level;
-  for (let i = 0; i < lifePips.length; i++) {
-    lifePips[i].classList.toggle('on', i < ship.hp);
-  }
-  const heatPct = (heat / MAX_HEAT) * 100;
-  heatFillEl.style.width = `${heatPct}%`;
-  heatFillEl.style.background = overheated ? '#fff' : (heatPct > 70 ? '#ccc' : '#666');
-  heatFillEl.style.opacity = overheated ? (Math.sin(Date.now() * 0.015) * 0.4 + 0.6) : 1;
-  blastFillEl.style.width = `${blastCharge}%`;
-  focusFillEl.style.width = `${focusCharge}%`;
-  focusFillEl.style.background = focusActive ? '#fff' : '#666';
-  focusFillEl.style.opacity = focusActive ? (Math.sin(Date.now() * 0.02) * 0.3 + 0.7) : 1;
-  hStormEl.textContent = stormActive ? 'Zenith Surge · ×1.5' : 'Calm';
-  hStormEl.classList.toggle('is-storm', stormActive);
-
-  if (isMobile) {
-    btnBlast.style.setProperty('--charge', Math.round(blastCharge));
-    btnBlast.classList.toggle('ready', blastCharge >= 100);
-    btnBlast.classList.toggle('cooling', blastCharge < 100);
-
-    btnFocus.style.setProperty('--charge', Math.round((focusCharge / MAX_FOCUS) * 100));
-    btnFocus.classList.toggle('ready', focusCharge > MAX_FOCUS * 0.4);
-    btnFocus.classList.toggle('active', focusActive);
-    btnFocus.classList.toggle('disabled', focusCharge < 5 && !focusActive);
-  }
-}
-
-const startScreen = document.getElementById('startScreen');
-const overScreen  = document.getElementById('overScreen');
-
-const bgm = document.getElementById('bgm');
-const BGM_TARGET_VOL = 0.5;
-let bgmAvailable = !!bgm;
-let bgmFadeRaf = 0;
-
-if (bgm) {
-  bgm.volume = 0;
-  bgm.addEventListener('error', () => { bgmAvailable = false; });
-}
-
-function fadeBgmTo(target, duration) {
-  cancelAnimationFrame(bgmFadeRaf);
-  if (!bgmAvailable || !bgm) return;
-  const start = bgm.volume;
-  const t0 = performance.now();
-  function step(now) {
-    const t = Math.min((now - t0) / duration, 1);
-    try { bgm.volume = Math.max(0, Math.min(1, start + (target - start) * t)); }
-    catch (_) { bgmAvailable = false; return; }
-    if (t < 1) {
-      bgmFadeRaf = requestAnimationFrame(step);
-    } else if (target === 0) {
-      try { bgm.pause(); } catch (_) {}
-    }
-  }
-  bgmFadeRaf = requestAnimationFrame(step);
-}
-
-function playBgm() {
-  if (!bgmAvailable || !bgm) return;
-  try { bgm.currentTime = 0; } catch (_) {}
-  try { bgm.volume = 0; } catch (_) {}
-  let p;
-  try { p = bgm.play(); } catch (_) { bgmAvailable = false; return; }
-  if (p && typeof p.then === 'function') {
-    p.then(() => fadeBgmTo(BGM_TARGET_VOL, 700))
-     .catch(() => { bgmAvailable = false; });
-  } else {
-    fadeBgmTo(BGM_TARGET_VOL, 700);
-  }
-}
-
-function stopBgm() {
-  if (!bgmAvailable || !bgm) return;
-  fadeBgmTo(0, 800);
-}
-
-document.getElementById('startBtn').addEventListener('click', () => { ensureAudio(); startGame(); });
-document.getElementById('retryBtn').addEventListener('click', () => { ensureAudio(); startGame(); });
-document.getElementById('menuBtn').addEventListener('click', () => {
-  overScreen.classList.add('hidden');
-  startScreen.classList.remove('hidden');
-});
-
-let gamePaused = false;
-const pauseScreen = document.getElementById('pauseScreen');
-const pauseBtn = document.getElementById('pauseBtn');
-
-function pauseGame() {
-  if (!gameActive || gamePaused) return;
-  gamePaused = true;
-  document.getElementById('pScore').textContent = score;
-  document.getElementById('pLevel').textContent = level;
-  document.getElementById('pTime').textContent = formatMs(currentRunMs);
-  pauseScreen.classList.remove('hidden');
-  pauseBtn.classList.remove('visible');
-  touchControlsEl.classList.remove('visible');
-  pointerDown = false; rightPointerDown = false; multiTouchHold = false;
-  touchFocusRemaining = 0; holdFireTimer = 0;
-  btnBlast.classList.remove('active');
-  btnFocus.classList.remove('active');
-  if (bgmAvailable && bgm) { try { fadeBgmTo(0, 250); } catch (_) {} }
-  playTone(520, 0.06, 'sine', 0.05);
-}
-
-function resumeGame() {
-  if (!gameActive || !gamePaused) return;
-  gamePaused = false;
-  pauseScreen.classList.add('hidden');
-  pauseBtn.classList.add('visible');
-  if (isMobile) touchControlsEl.classList.add('visible');
-  hasInput = false;
-  if (bgmAvailable && bgm) {
-    try {
-      const p = bgm.play();
-      if (p && typeof p.catch === 'function') p.catch(() => {});
-      fadeBgmTo(BGM_TARGET_VOL, 400);
-    } catch (_) {}
-  }
-  playTone(880, 0.06, 'sine', 0.05);
-  prev = performance.now();
-}
-
-function quitToMenu() {
-  if (!gameActive) return;
-  gamePaused = false;
-  pauseScreen.classList.add('hidden');
-  endGame();
-}
-
-pauseBtn.addEventListener('click', e => { e.preventDefault(); pauseGame(); });
-document.getElementById('resumeBtn').addEventListener('click', e => { e.preventDefault(); resumeGame(); });
-document.getElementById('quitBtn').addEventListener('click', e => { e.preventDefault(); quitToMenu(); });
-
-window.addEventListener('keydown', e => {
-  if (e.code === 'Escape' || e.code === 'KeyP') {
-    if (!gameActive) return;
-    e.preventDefault();
-    gamePaused ? resumeGame() : pauseGame();
-  }
-});
-
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden && gameActive && !gamePaused) pauseGame();
-});
-
-function startGame() {
-  gameActive = true;
-  score = 0; level = 1; gameSpeed = 1;
-  currentRunMs = 0;
-  ship.hp = ship.maxHp;
-  ship.invuln = 0;
-  ship.x = ship.targetX = cx;
-  ship.y = ship.targetY = H * 0.75;
-  ship.vx = 0; ship.vy = 0;
-  ship.bank = 0; ship.thrustNorm = 0;
-  ship.trail = [];
-  inputX = cx; inputY = H * 0.75;
-  hasInput = false;
-  blastCharge = 100; blastCooldown = 0;
-  combo = 0; comboTimer = 0; maxCombo = 0;
-  enemies.length = 0; pickups.length = 0;
-  bActive.fill(0); bvx.fill(0); bulletCount = 0;
-  pActive.fill(0);
-  ebActive.fill(0);
-  blastFlash = 0;
-  shakeDur = 0;
-  heat = 0; overheated = false; overheatTimer = 0;
-  fireCooldown = 0; holdFireTimer = 0;
-  rapidFireTimer = 0; spreadShotTimer = 0; shieldTimer = 0;
-  focusCharge = MAX_FOCUS; focusActive = false;
-  touchFocusRemaining = 0;
-  nearMissFlash = 0; nearMissCount = 0;
-  escapeCount = 0; escapeFlash = 0;
-  lastScoreShown = 0;
-  stormActive = false;
-  stormTimer = STORM_CALM_MS;
-  stormPulseTimer = 0;
-  stormAnnounceTimer = 1200;
-  stormAnnounceText = 'SYSTEM ONLINE';
-  floats.length = 0;
-  resetDirector();
-
-  gamePaused = false;
-  startScreen.classList.add('hidden');
-  overScreen.classList.add('hidden');
-  pauseScreen.classList.add('hidden');
-  hudEl.style.display = 'flex';
-  pauseBtn.classList.add('visible');
-  if (isMobile) touchControlsEl.classList.add('visible');
-  initStars();
-  updateHUD();
-
-  playBgm();
-
-  setTimeout(() => { hintEl.classList.add('hide'); }, 4000);
-}
-
-function endGame() {
-  gameActive = false;
-  stopBgm();
-  playTone(880, 1.5, 'sine', 0.15);
-  const rank = computeRank();
-
-  const isNew = score > bestScore;
-  if (isNew) {
-    bestScore = score;
-    try { localStorage.setItem(BEST_KEY, bestScore); } catch (_) {}
-  }
-
-  document.getElementById('oScore').textContent = score;
-  document.getElementById('oBest').textContent = bestScore;
-  document.getElementById('oGraze').textContent = nearMissCount;
-  document.getElementById('oEscapes').textContent = escapeCount;
-  document.getElementById('oTime').textContent = formatMs(currentRunMs);
-  document.getElementById('oMaxCombo').textContent = maxCombo;
-  document.getElementById('oRank').textContent = rank;
-  document.getElementById('oNewBest').style.display = isNew ? 'block' : 'none';
-  overScreen.classList.remove('hidden');
-  hudEl.style.display = 'none';
-  pauseBtn.classList.remove('visible');
-  touchControlsEl.classList.remove('visible');
-  touchFocusRemaining = 0;
-  btnBlast.classList.remove('active');
-  btnFocus.classList.remove('active');
-}
-
-let prev = 0;
-
-function loop(ts) {
-  requestAnimationFrame(loop);
-  const dt = Math.min(ts - prev, 40);
-  prev = ts;
-
-  if (gamePaused) {
-    ctx.fillStyle = 'rgba(0,0,0,0.32)';
-    ctx.fillRect(0, 0, W, H);
-    return;
-  }
-
-  if (gameActive) currentRunMs += dt;
-
-  if (touchFocusRemaining > 0) {
-    touchFocusRemaining = Math.max(0, touchFocusRemaining - dt);
-  }
-  const touchFocusActive = touchFocusRemaining > 0;
-  const wantsFocus = gameActive && (
-    keys['ShiftLeft'] || keys['ShiftRight'] || rightPointerDown ||
-    multiTouchHold || touchFocusActive
-  );
-  if (wantsFocus && focusCharge > 0) {
-    focusActive = true;
-    focusCharge = Math.max(0, focusCharge - FOCUS_DRAIN_RATE * dt / 1000);
-    if (focusCharge === 0 && touchFocusRemaining > 0) touchFocusRemaining = 0;
-  } else {
-    focusActive = false;
-    focusCharge = Math.min(MAX_FOCUS, focusCharge + FOCUS_RECOVER_RATE * dt / 1000);
-  }
-
-  const timeScale = focusActive ? 0.5 : 1;
-  const simDt = dt * timeScale;
-
-  stormTimer -= simDt;
-  if (stormTimer <= 0) {
-    stormActive = !stormActive;
-    stormTimer = stormActive ? STORM_ACTIVE_MS : STORM_CALM_MS;
-    stormAnnounceTimer = 1400;
-    stormAnnounceText = stormActive ? 'ZENITH SURGE' : 'CALM APPROACH';
-    if (stormActive) {
-      playTone(190, 0.22, 'sawtooth', 0.08);
-      playNoise(0.22, 0.08);
-    } else {
-      playTone(980, 0.15, 'sine', 0.06);
-    }
-  }
-  if (stormAnnounceTimer > 0) stormAnnounceTimer -= dt;
-  if (stormActive) stormPulseTimer += simDt;
-
-  ctx.fillStyle = '#000';
-  ctx.fillRect(0, 0, W, H);
-  drawStars(simDt * (stormActive ? 1.25 : 1));
-
-  if (!gameActive) return;
-
-  let sox = 0, soy = 0;
-  if (shakeDur > 0) {
-    shakeDur -= simDt;
-    const f = shakeDur / 400;
-    sox = (Math.random() - 0.5) * shakeX * f;
-    soy = (Math.random() - 0.5) * shakeY * f;
-    ctx.save();
-    ctx.translate(sox, soy);
-  }
-
-  if (blastFlash > 0) {
-    ctx.fillStyle = `rgba(255,255,255,${blastFlash * 0.3})`;
-    ctx.fillRect(0, 0, W, H);
-    blastFlash -= simDt * 0.004;
-    if (blastFlash < 0) blastFlash = 0;
-  }
-
-  if (stormActive) {
-    const pulse = 0.08 + Math.sin(stormPulseTimer * 0.01) * 0.05;
-    ctx.fillStyle = `rgba(255,255,255,${Math.max(0.01, pulse)})`;
-    ctx.fillRect(0, 0, W, H);
-  }
-
-  if (hasInput) {
-    ship.targetX = inputX;
-    ship.targetY = inputY;
-  }
-
-  const kSpd = 0.6 * simDt;
-  if (keys['ArrowLeft']  || keys['KeyA']) ship.targetX -= kSpd;
-  if (keys['ArrowRight'] || keys['KeyD']) ship.targetX += kSpd;
-  if (keys['ArrowUp']    || keys['KeyW']) ship.targetY -= kSpd;
-  if (keys['ArrowDown']  || keys['KeyS']) ship.targetY += kSpd;
-
-  ship.targetX = Math.max(ship.w, Math.min(W - ship.w, ship.targetX));
-  ship.targetY = Math.max(ship.h + 30, Math.min(H - ship.h - 10, ship.targetY));
-
-  const sdx = ship.targetX - ship.x;
-  const sdy = ship.targetY - ship.y;
-  const sdist = Math.hypot(sdx, sdy);
-
-  let desiredVx = 0, desiredVy = 0;
-  if (sdist > 0.5) {
-    const arrivalRadius = 90;
-    const slow = Math.min(sdist / arrivalRadius, 1);
-    const desiredSpeed = MAX_SHIP_SPEED * slow;
-    desiredVx = (sdx / sdist) * desiredSpeed;
-    desiredVy = (sdy / sdist) * desiredSpeed;
-  }
-
-  const steer = 1 - Math.pow(0.32, simDt / 16);
-  ship.vx += (desiredVx - ship.vx) * steer;
-  ship.vy += (desiredVy - ship.vy) * steer;
-
-  const sspeed = Math.hypot(ship.vx, ship.vy);
-  if (sspeed > MAX_SHIP_SPEED) {
-    ship.vx *= MAX_SHIP_SPEED / sspeed;
-    ship.vy *= MAX_SHIP_SPEED / sspeed;
-  }
-
-  ship.x += ship.vx * simDt;
-  ship.y += ship.vy * simDt;
-
-  if (ship.x < ship.w) { ship.x = ship.w; if (ship.vx < 0) ship.vx = 0; }
-  else if (ship.x > W - ship.w) { ship.x = W - ship.w; if (ship.vx > 0) ship.vx = 0; }
-  if (ship.y < ship.h + 30) { ship.y = ship.h + 30; if (ship.vy < 0) ship.vy = 0; }
-  else if (ship.y > H - ship.h - 10) { ship.y = H - ship.h - 10; if (ship.vy > 0) ship.vy = 0; }
-
-  const intentX = sdist > 4 ? (sdx / sdist) : 0;
-  const bankTarget = Math.max(-0.36, Math.min(0.36, intentX * 0.30 + ship.vx * 0.06));
-  const bankSteer = 1 - Math.pow(0.22, simDt / 16);
-  ship.bank += (bankTarget - ship.bank) * bankSteer;
-  if (sdist < 1 && Math.abs(ship.bank) < 0.01) ship.bank = 0;
-
-  const thrustTarget = Math.min(1, sspeed / MAX_SHIP_SPEED);
-  ship.thrustNorm += (thrustTarget - ship.thrustNorm) * Math.min(1, simDt * 0.020);
-
-  ship.trail.push({ x: ship.x, y: ship.y + ship.h * 0.5 });
-  if (ship.trail.length > 10) ship.trail.shift();
-
-  if (ship.invuln > 0) ship.invuln -= simDt;
-
-  if (overheated) {
-    overheatTimer -= simDt;
-    heat = MAX_HEAT * Math.max(0, overheatTimer / OVERHEAT_DURATION);
-    if (overheatTimer <= 0) { overheated = false; heat = 0; }
-  } else {
-    heat = Math.max(0, heat - HEAT_COOL_RATE * simDt / 1000);
-  }
-  if (fireCooldown > 0) fireCooldown -= simDt;
-
-  if (pointerDown && gameActive) {
-    holdFireTimer += simDt;
-    const rate = rapidFireTimer > 0 ? HOLD_FIRE_RATE * 0.5 : HOLD_FIRE_RATE;
-    if (holdFireTimer >= rate) { holdFireTimer -= rate; fireWeapon(); }
-  }
-
-  if (rapidFireTimer > 0) rapidFireTimer -= simDt;
-  if (spreadShotTimer > 0) spreadShotTimer -= simDt;
-  if (shieldTimer > 0) shieldTimer -= simDt;
-
-  updateDirector(dt);
-  const maxAlive = Math.floor(5 + level * 1.2 + (stormActive ? 2 : 0));
-  director.spawnCooldown -= simDt;
-  if (director.spawnCooldown <= 0 && activeEnemyCount() < maxAlive) {
-    director.spawnCooldown = rollSpawnInterval();
-    createEnemy();
-  }
-  director.formationTimer -= simDt;
-  if (director.formationTimer <= 0) {
-    if (level >= 2 && trySpawnFormation()) {
-      director.formationTimer = 26000 + Math.random() * 12000;
-      director.spawnCooldown = Math.max(director.spawnCooldown, 1400);
-    } else {
-      director.formationTimer = 6000;
-    }
-  }
-
-  ctx.fillStyle = '#fff';
-  for (let i = 0; i < MAX_BULLETS; i++) {
-    if (!bActive[i]) continue;
-    bx[i] += bvx[i] * simDt * 0.06;
-    by[i] += bvy[i] * simDt * 0.06;
-    if (by[i] < -10 || bx[i] < -10 || bx[i] > W + 10) { bActive[i] = 0; bulletCount--; continue; }
-    ctx.fillRect(bx[i] - 1, by[i], 2, 8);
-  }
-
-  for (let i = 0; i < MAX_ENEMY_BULLETS; i++) {
-    if (!ebActive[i]) continue;
-    ebx[i] += ebvx[i] * simDt * 0.06;
-    eby[i] += ebvy[i] * simDt * 0.06;
-    if (eby[i] < -10 || eby[i] > H + 10 || ebx[i] < -10 || ebx[i] > W + 10) { ebActive[i] = 0; continue; }
-    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(ebx[i], eby[i], 3, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = '#fff';
-    ctx.beginPath();
-    ctx.arc(ebx[i], eby[i], 1, 0, Math.PI * 2);
-    ctx.fill();
-    if (shieldTimer <= 0 && ship.invuln <= 0) {
-      const dx = ship.x - ebx[i];
-      const dy = ship.y - eby[i];
-      if (dx * dx + dy * dy < (ship.w * 0.6) * (ship.w * 0.6)) {
-        ebActive[i] = 0;
-        ship.hp--;
-        director.damageTimer = 0;
-        ship.invuln = 1500;
-        shake(6, 200);
-        spawnParticles(ship.x, ship.y, 8, 2, 250);
-        playNoise(0.2, 0.15);
-        if (ship.hp <= 0) {
-          spawnParticles(ship.x, ship.y, 30, 4, 600);
-          endGame();
-        }
-      }
-    }
-  }
-
-  for (let i = enemies.length - 1; i >= 0; i--) {
-    const e = enemies[i];
-    if (!e.active) { enemies.splice(i, 1); continue; }
-
-    e.y += e.spd * simDt * 0.06;
-    e.x += e.drift * simDt * 0.06;
-    e.angle += e.rot * simDt;
-
-    if (e.type === ET.SHOOTER && e.y > 0 && e.y < H * 0.7) {
-      e.shootTimer -= simDt;
-      if (e.shootTimer <= 0) {
-        e.shootTimer = e.shootInterval;
-        spawnEnemyBullet(e.x, e.y, ship.x, ship.y);
-        playTone(400, 0.08, 'sawtooth', 0.04);
-      }
-    }
-
-    if (e.y > H + e.sz * 2) {
-      let basePenalty = 12 + Math.floor(e.sz);
-      if (e.type === ET.TANK) basePenalty = Math.round(basePenalty * 1.6);
-      else if (e.type === ET.SHOOTER) basePenalty = Math.round(basePenalty * 1.4);
-      else if (e.type === ET.SPEEDER) basePenalty = Math.round(basePenalty * 1.2);
-      if (e.elite) basePenalty = Math.round(basePenalty * 1.5);
-      const penalty = Math.min(score, basePenalty);
-      score = Math.max(0, score - penalty);
-      escapeCount++;
-      escapeFlash = 600;
-      combo = 0;
-      comboTimer = 0;
-      addFloat(e.x, H - 36, '-' + penalty + ' MISS', 900, true);
-      playTone(160, 0.18, 'sawtooth', 0.06);
-      e.active = false;
-      continue;
-    }
-
-    ctx.save();
-    ctx.translate(e.x, e.y);
-    ctx.rotate(e.angle);
-    ctx.beginPath();
-    for (let j = 0; j < e.pts.length; j++) {
-      j === 0 ? ctx.moveTo(e.pts[j].x, e.pts[j].y) : ctx.lineTo(e.pts[j].x, e.pts[j].y);
-    }
-    ctx.closePath();
-
-    const gr = ctx.createRadialGradient(-e.sz * 0.4, -e.sz * 0.4, 0, 0, 0, e.sz * 1.15);
-    if (e.type === ET.TANK) {
-      gr.addColorStop(0, '#8a8a8a'); gr.addColorStop(1, '#1a1a1a');
-    } else if (e.type === ET.SHOOTER) {
-      gr.addColorStop(0, '#9b9b9b'); gr.addColorStop(1, '#222');
-    } else if (e.type === ET.SPEEDER) {
-      gr.addColorStop(0, '#b0b0b0'); gr.addColorStop(1, '#2a2a2a');
-    } else {
-      gr.addColorStop(0, '#8e8e8e'); gr.addColorStop(1, '#141414');
-    }
-    ctx.fillStyle = gr;
-    ctx.fill();
-
-    let sCol = 'rgba(255,255,255,0.32)', sW = 1;
-    if (e.flash > 0) { sCol = `rgba(255,255,255,${e.flash})`; sW = 2; }
-    else if (e.type === ET.SHOOTER) { sCol = 'rgba(255,255,255,0.6)'; sW = 1.5; }
-    else if (e.type === ET.TANK) { sW = 2; sCol = 'rgba(255,255,255,0.42)'; }
-    ctx.strokeStyle = sCol; ctx.lineWidth = sW; ctx.stroke();
-
-    if (e.type === ET.SHOOTER) {
-      ctx.fillStyle = `rgba(255,255,255,${0.4 + Math.sin(ts * 0.005) * 0.3})`;
-      ctx.beginPath(); ctx.arc(0, 0, 2.5, 0, Math.PI * 2); ctx.fill();
-    }
-
-    if (e.maxHp > 1) {
-      ctx.fillStyle = '#333';
-      ctx.fillRect(-e.sz * 0.4, e.sz + 4, e.sz * 0.8, 2);
-      ctx.fillStyle = '#fff';
-      ctx.fillRect(-e.sz * 0.4, e.sz + 4, e.sz * 0.8 * (e.hp / e.maxHp), 2);
-    }
-
-    ctx.restore();
-    if (e.elite) {
-      ctx.strokeStyle = `rgba(255,255,255,${0.5 + Math.sin(ts * 0.01) * 0.3})`;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(e.x, e.y, e.sz + 4, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    if (e.flash > 0) e.flash -= simDt * 0.005;
-
-    for (let b = 0; b < MAX_BULLETS; b++) {
-      if (!bActive[b]) continue;
-      const dx = bx[b] - e.x;
-      const dy = by[b] - e.y;
-      if (dx * dx + dy * dy < e.sz * e.sz) {
-        bActive[b] = 0; bulletCount--;
-        e.hp--; e.flash = 1;
-        spawnParticles(bx[b], by[b], 4, 1.5, 200);
-        if (e.hp <= 0) {
-          e.active = false;
-          spawnParticles(e.x, e.y, 12, 3, 450);
-          playNoise(0.2, 0.12);
-          shake(4, 150);
-          combo++; comboTimer = 1500;
-          maxCombo = Math.max(maxCombo, combo);
-          const phaseMult = getPhaseScoreMultiplier();
-          const mult = Math.min(combo, 5);
-          let basePts = 20 + (e.sz | 0);
-          if (e.type === ET.SPEEDER) basePts = Math.round(basePts * 1.5);
-          if (e.type === ET.TANK) basePts = Math.round(basePts * 2);
-          if (e.type === ET.SHOOTER) basePts = Math.round(basePts * 1.8);
-          if (e.elite) basePts = Math.round(basePts * 1.8);
-          const pts = Math.round(basePts * mult * phaseMult);
-          score += pts;
-          addFloat(e.x, e.y - e.sz, '+' + pts + (mult > 1 ? ' x' + mult : '') + (stormActive ? ' SURGE' : '') + (e.elite ? ' ELITE' : ''));
-          if (e.elite) {
-            spawnRadialBurst(e.x, e.y, 8 + Math.min(level, 6), 2.2 + level * 0.08);
-            playTone(310, 0.08, 'triangle', 0.08);
-          }
-          if (Math.random() < (e.elite ? 0.24 : 0.14)) spawnPickup(e.x, e.y);
-        } else {
-          playTone(600, 0.05, 'square', 0.06);
-        }
-        break;
-      }
-    }
-
-    if (e.active && !e.nearMissed && ship.invuln <= 0 && shieldTimer <= 0) {
-      const dx = ship.x - e.x, dy = ship.y - e.y;
-      const dist2 = dx * dx + dy * dy;
-      const hitDist = e.sz * 0.7 + ship.w * 0.5;
-      const nearDist = hitDist * 1.8;
-      if (dist2 < nearDist * nearDist && dist2 >= hitDist * hitDist) {
-        e.nearMissed = true; nearMissCount++;
-        nearMissFlash = 300;
-        const grazePts = Math.round(25 * getPhaseScoreMultiplier());
-        score += grazePts;
-        addFloat(ship.x, ship.y - 30, 'GRAZE +' + grazePts + (stormActive ? ' SURGE' : ''));
-        playTone(1600, 0.04, 'sine', 0.03);
-      }
-    }
-
-    if (e.active && ship.invuln <= 0 && shieldTimer <= 0) {
-      const dx = ship.x - e.x;
-      const dy = ship.y - e.y;
-      const hitDist = e.sz * 0.7 + ship.w * 0.5;
-      if (dx * dx + dy * dy < hitDist * hitDist) {
-        ship.hp--;
-        director.damageTimer = 0;
-        ship.invuln = 1500;
-        shake(8, 300);
-        spawnParticles(ship.x, ship.y, 10, 2, 300);
-        playNoise(0.3, 0.2);
-        e.active = false;
-        spawnParticles(e.x, e.y, 8, 2, 300);
-        if (ship.hp <= 0) {
-          spawnParticles(ship.x, ship.y, 30, 4, 600);
-          endGame();
-        }
-      }
-    }
-  }
-
-  if (nearMissFlash > 0) {
-    nearMissFlash -= simDt;
-    const a = nearMissFlash / 300;
-    const r = ship.w * (2.5 - a * 0.8);
-    ctx.strokeStyle = `rgba(255,255,255,${a * 0.5})`;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(ship.x, ship.y, r, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  if (escapeFlash > 0) {
-    escapeFlash -= simDt;
-    const a = Math.min(escapeFlash / 600, 1);
-    const grad = ctx.createLinearGradient(0, H - 80, 0, H);
-    grad.addColorStop(0, 'rgba(255,170,170,0)');
-    grad.addColorStop(1, `rgba(255,170,170,${a * 0.32})`);
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, H - 80, W, 80);
-    ctx.strokeStyle = `rgba(255,180,180,${a * 0.55})`;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(0, H - 1);
-    ctx.lineTo(W, H - 1);
-    ctx.stroke();
-  }
-
-  for (let i = pickups.length - 1; i >= 0; i--) {
-    const p = pickups[i];
-    if (!p.active) { pickups.splice(i, 1); continue; }
-    p.y += 0.5 * simDt * 0.06;
-    p.life -= simDt;
-    if (p.life <= 0 || p.y > H + 20) { pickups.splice(i, 1); continue; }
-
-    const blink = p.life < 1000 ? (Math.sin(p.life * 0.02) * 0.5 + 0.5) : 1;
-    ctx.save();
-    ctx.translate(p.x, p.y);
-    ctx.globalAlpha = blink * 0.8;
-    ctx.strokeStyle = '#fff';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    if (p.type === 'hp') {
-      ctx.moveTo(-5, 0); ctx.lineTo(5, 0);
-      ctx.moveTo(0, -5); ctx.lineTo(0, 5);
-    } else if (p.type === 'blast') {
-      ctx.moveTo(-3, -6); ctx.lineTo(1, -1); ctx.lineTo(-2, -1);
-      ctx.lineTo(3, 6); ctx.lineTo(-1, 1); ctx.lineTo(2, 1);
-      ctx.closePath();
-    } else if (p.type === 'rapid') {
-      ctx.moveTo(-4, -4); ctx.lineTo(0, 0); ctx.lineTo(-4, 4);
-      ctx.moveTo(0, -4); ctx.lineTo(4, 0); ctx.lineTo(0, 4);
-    } else if (p.type === 'spread') {
-      ctx.moveTo(-4, -5); ctx.lineTo(-4, 5);
-      ctx.moveTo(0, -5); ctx.lineTo(0, 5);
-      ctx.moveTo(4, -5); ctx.lineTo(4, 5);
-    } else if (p.type === 'shield') {
-      ctx.arc(0, 0, 5, 0, Math.PI * 2);
-    }
-    ctx.stroke();
-    ctx.globalAlpha = 1;
-    ctx.restore();
-
-    const dx = ship.x - p.x;
-    const dy = ship.y - p.y;
-    if (dx * dx + dy * dy < 400) {
-      if (p.type === 'hp') { ship.hp = Math.min(ship.maxHp, ship.hp + 1); addFloat(p.x, p.y - 10, '+HP'); }
-      else if (p.type === 'blast') { blastCharge = Math.min(100, blastCharge + 40); addFloat(p.x, p.y - 10, '+BLAST'); }
-      else if (p.type === 'rapid') { rapidFireTimer = 5000; addFloat(p.x, p.y - 10, 'RAPID FIRE!'); }
-      else if (p.type === 'spread') { spreadShotTimer = 5000; addFloat(p.x, p.y - 10, 'SPREAD SHOT!'); }
-      else if (p.type === 'shield') { shieldTimer = 3000; ship.invuln = 0; addFloat(p.x, p.y - 10, 'SHIELD!'); }
-      focusCharge = Math.min(MAX_FOCUS, focusCharge + 10);
-      playTone(880, 0.1, 'sine', 0.1);
-      spawnParticles(p.x, p.y, 6, 1.5, 200);
-      pickups.splice(i, 1);
-    }
-  }
-
-  for (let i = 0; i < MAX_PARTICLES; i++) {
-    if (!pActive[i]) continue;
-    px[i] += pvx[i] * simDt * 0.06;
-    py[i] += pvy[i] * simDt * 0.06;
-    plife[i] -= simDt;
-    if (plife[i] <= 0) { pActive[i] = 0; continue; }
-    const a = plife[i] / pmaxlife[i];
-    const s = psz[i] * a;
-    ctx.globalAlpha = a * 0.8;
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(px[i] - s * 0.5, py[i] - s * 0.5, s, s);
-  }
-  ctx.globalAlpha = 1;
-
-  if (comboTimer > 0) {
-    comboTimer -= simDt;
-    if (comboTimer <= 0) combo = 0;
-    if (combo >= 2) {
-      const a = Math.min(comboTimer / 500, 1);
-      ctx.globalAlpha = a * 0.7;
-      ctx.fillStyle = '#fff';
-      ctx.font = `700 ${clamp(14, 2.5, 20)}px Arial, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.fillText(`${combo}x COMBO`, cx, 60);
-      ctx.globalAlpha = 1;
-    }
-  }
-
-  for (let i = floats.length - 1; i >= 0; i--) {
-    const f = floats[i];
-    f.life -= simDt;
-    f.y -= simDt * 0.03;
-    if (f.life <= 0) { floats.splice(i, 1); continue; }
-    const a = Math.min(f.life / (f.maxLife * 0.3), 1);
-    ctx.globalAlpha = a * 0.9;
-    ctx.fillStyle = f.alert ? 'rgb(255,180,180)' : '#fff';
-    ctx.font = `700 ${clamp(10, 1.5, 14)}px Arial,sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.fillText(f.text, f.x, f.y);
-  }
-  ctx.globalAlpha = 1;
-
-  let indY = 80;
-  ctx.font = `600 ${clamp(9, 1.3, 12)}px Arial,sans-serif`;
-  ctx.textAlign = 'center';
-  if (focusActive) { ctx.globalAlpha = 0.7; ctx.fillStyle = '#fff'; ctx.fillText('FOCUS', cx, indY); indY += 16; }
-  if (rapidFireTimer > 0) { ctx.globalAlpha = 0.6; ctx.fillStyle = '#fff'; ctx.fillText('RAPID ' + (rapidFireTimer / 1000).toFixed(1) + 's', cx, indY); indY += 16; }
-  if (spreadShotTimer > 0) { ctx.globalAlpha = 0.6; ctx.fillStyle = '#fff'; ctx.fillText('SPREAD ' + (spreadShotTimer / 1000).toFixed(1) + 's', cx, indY); indY += 16; }
-  if (shieldTimer > 0) { ctx.globalAlpha = 0.6; ctx.fillStyle = '#fff'; ctx.fillText('SHIELD ' + (shieldTimer / 1000).toFixed(1) + 's', cx, indY); indY += 16; }
-  if (stormActive) { ctx.globalAlpha = 0.7; ctx.fillStyle = '#fff'; ctx.fillText('SURGE BONUS x1.5', cx, indY); indY += 16; }
-  ctx.globalAlpha = 1;
-
-  if (stormAnnounceTimer > 0) {
-    const sa = Math.min(stormAnnounceTimer / 300, 1);
-    ctx.globalAlpha = sa * 0.85;
-    ctx.fillStyle = '#fff';
-    ctx.font = `700 ${clamp(16, 3.2, 30)}px Arial,sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.fillText(stormAnnounceText, cx, cy * 0.38);
-    ctx.globalAlpha = 1;
-  }
-
-  if (gameActive) drawShip();
-
-  if (blastCooldown > 0) {
-    blastCooldown -= simDt;
-    if (blastCooldown <= 0) blastCooldown = 0;
-  }
-
-  if (blastCooldown <= 0 && blastCharge < 100) {
-    blastCharge = Math.min(100, blastCharge + simDt * 0.008);
-  }
-
-  if (level < LEVEL_SCORES.length - 1 && score >= LEVEL_SCORES[level]) {
-    level++;
-    gameSpeed = 1 + (level - 1) * 0.06;
-    playTone(440, 0.15, 'sine', 0.12);
-    setTimeout(() => playTone(660, 0.15, 'sine', 0.12), 150);
-    setTimeout(() => playTone(880, 0.2, 'sine', 0.12), 300);
-    addFloat(cx, cy - 40, 'LEVEL ' + level, 1200);
-  }
-
-  updateHUD();
-
-  if (shakeDur > 0 || sox || soy) ctx.restore();
-}
-
-function clamp(min, vw, max) {
-  const v = vw * W / 100;
-  return Math.max(min, Math.min(max, v));
-}
-
-hBestEl.textContent = bestScore;
-requestAnimationFrame(loop);
-
+  setTimeout(function () { fail('3D engine timed out'); }, 20000);
 })();
 </script>
+<script type="module" src="./main.js"></script>
 </body>
 </html>
