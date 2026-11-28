@@ -4,11 +4,10 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { createRig, CAMERA_Z } from './rig.js';
 
-export const CAMERA_Z = 19;
-const FOLLOW_X = 0.3;
-const FOLLOW_Y = 0.3;
-const CAMERA_LIFT = 3.3;
+export { CAMERA_Z };
+
 const STAR_MAX = 1800;
 const STAR_DEPTH = 680;
 const STAR_NEAR = 24;
@@ -16,6 +15,7 @@ const STREAK_COUNT = 160;
 const GATE_COUNT = 6;
 const GATE_SPACING = 52;
 const GATE_NEAR = 16;
+export const ZENITH_POS = { x: 0, y: 2, z: -1400 };
 
 const TIERS = [
   { name: 'Ultra', dpr: 2, msaa: 4, bloom: true, stars: 1 },
@@ -73,6 +73,7 @@ uniform float uTime;
 uniform float uTravel;
 uniform float uTwinkle;
 uniform float uOpacity;
+uniform float uBirth;
 varying float vAlpha;
 varying float vSize;
 void main() {
@@ -89,6 +90,13 @@ void main() {
   float near = smoothstep(1.0, 9.0, depth);
   vAlpha = uOpacity * aAlpha * shimmer * far * near * clamp(size / 1.6, 0.35, 1.0);
   gl_Position = projectionMatrix * mv;
+  if (uBirth < 0.999) {
+    float seed = fract(aPhase * 7.31 + aSize * 3.17);
+    float t = clamp(uBirth * 1.6 - seed * 0.6, 0.0, 1.0);
+    float e = 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t);
+    gl_Position.xy *= e;
+    vAlpha *= smoothstep(0.0, 0.3, t);
+  }
 }`;
 
 const STREAK_VERT = `
@@ -162,7 +170,10 @@ const FX_SHADER = {
     uGlitch: { value: 0 },
     uDamage: { value: 0 },
     uGrain: { value: 0.024 },
-    uScan: { value: 0.035 }
+    uScan: { value: 0.035 },
+    uInvert: { value: 0 },
+    uPaper: { value: new THREE.Vector3(0.965, 0.965, 0.965) },
+    uInk: { value: new THREE.Vector3(0.06, 0.06, 0.07) }
   },
   vertexShader: QUAD_VERT,
   fragmentShader: `
@@ -176,6 +187,9 @@ uniform float uGlitch;
 uniform float uDamage;
 uniform float uGrain;
 uniform float uScan;
+uniform float uInvert;
+uniform vec3 uPaper;
+uniform vec3 uInk;
 varying vec2 vUv;
 float hash(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
@@ -209,7 +223,10 @@ void main() {
   float g = hash(vUv * uRes + fract(uTime * 13.7) * 91.0) - 0.5;
   col += g * uGrain;
   col += vec3(uFlash);
-  gl_FragColor = vec4(max(col, vec3(0.0)), 1.0);
+  col = max(col, vec3(0.0));
+  vec3 inked = mix(uPaper, uInk, clamp(col, 0.0, 1.0));
+  col = mix(col, inked, uInvert);
+  gl_FragColor = vec4(col, 1.0);
 }`
 };
 
@@ -230,33 +247,52 @@ function detectInitialTier(isTouch) {
   return tier;
 }
 
-export function createStage(canvas, { isTouch, reducedMotion }) {
+function easeOutCubic(t) {
+  const u = 1 - Math.max(0, Math.min(1, t));
+  return 1 - u * u * u;
+}
+
+export function createStage(canvas, { isTouch, reducedMotion, host, light }) {
+  const hosted = !!(host && host.renderer);
   let renderer;
-  try {
-    renderer = new THREE.WebGLRenderer({
-      canvas,
-      antialias: false,
-      alpha: false,
-      stencil: false,
-      depth: true,
-      powerPreference: 'high-performance'
-    });
-  } catch (_) {
+  if (hosted) {
+    renderer = host.renderer;
+  } else {
+    try {
+      renderer = new THREE.WebGLRenderer({
+        canvas,
+        antialias: false,
+        alpha: false,
+        stencil: false,
+        depth: true,
+        powerPreference: 'high-performance'
+      });
+    } catch (_) {
+      return null;
+    }
+  }
+  if (!renderer || !renderer.getContext() || !renderer.capabilities || !renderer.capabilities.isWebGL2) {
+    if (!hosted && renderer) { try { renderer.dispose(); } catch (_) {} }
     return null;
   }
-  if (!renderer || !renderer.getContext()) return null;
 
+  const ac = new AbortController();
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.setClearColor(0x000000, 1);
+  if (hosted) host.setThemeOverride(false);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x000000);
+  scene.background = hosted ? null : new THREE.Color(0x000000);
   scene.fog = new THREE.FogExp2(0x000000, 0.0072);
 
-  const camera = new THREE.PerspectiveCamera(46, 1, 0.1, 2600);
-  camera.position.set(0, CAMERA_LIFT, CAMERA_Z);
+  let composer = null;
+  let fx = null;
+  const rig = createRig({ reducedMotion, onFovChange: () => { if (composer) updatePointScale(); } });
+  const camera = rig.camera;
+  const size = rig.size;
+  const field = rig.field;
   scene.add(camera);
 
   const hemi = new THREE.HemisphereLight(0xd6dcea, 0x0a0a0c, 1.05);
@@ -277,16 +313,22 @@ export function createStage(canvas, { isTouch, reducedMotion }) {
 
   const tierFloor = detectInitialTier(isTouch);
   let tierIndex = tierFloor;
-  const size = { w: 1, h: 1, aspect: 1 };
-  const field = { x: 10, y: 6 };
-  let baseFov = 46;
 
   const renderTarget = new THREE.WebGLRenderTarget(1, 1, {
     type: THREE.HalfFloatType,
     samples: TIERS[tierIndex].msaa
   });
-  const composer = new EffectComposer(renderer, renderTarget);
+  composer = new EffectComposer(renderer, renderTarget);
+  let homePass = null;
+  if (hosted) {
+    homePass = new RenderPass(host.scene, host.camera);
+    composer.addPass(homePass);
+  }
   const renderPass = new RenderPass(scene, camera);
+  if (hosted) {
+    renderPass.clear = false;
+    renderPass.clearDepth = true;
+  }
   const bloomPass = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.7, 0.45, 1.0);
   const fxPass = new ShaderPass(FX_SHADER);
   const outputPass = new OutputPass();
@@ -294,7 +336,9 @@ export function createStage(canvas, { isTouch, reducedMotion }) {
   composer.addPass(bloomPass);
   composer.addPass(outputPass);
   composer.addPass(fxPass);
-  const fx = fxPass.uniforms;
+  fx = fxPass.uniforms;
+  let invertTarget = light ? 1 : 0;
+  fx.uInvert.value = invertTarget;
 
   const starGeo = new THREE.BufferGeometry();
   {
@@ -328,7 +372,8 @@ export function createStage(canvas, { isTouch, reducedMotion }) {
       uTime: sharedUniforms.uTime,
       uTravel: { value: 0 },
       uTwinkle: { value: reducedMotion ? 0.1 : 0.32 },
-      uOpacity: { value: 0.95 }
+      uOpacity: { value: 0.95 },
+      uBirth: { value: 0 }
     },
     vertexShader: STAR_VERT,
     fragmentShader: SQUARE_FRAG.replace('uniform vec3 uColor;', 'const vec3 uColor = vec3(1.25);'),
@@ -339,6 +384,7 @@ export function createStage(canvas, { isTouch, reducedMotion }) {
   const stars = new THREE.Points(starGeo, starMat);
   stars.frustumCulled = false;
   stars.renderOrder = -5;
+  stars.visible = !hosted;
   scene.add(stars);
 
   const streakGeo = new THREE.BufferGeometry();
@@ -376,7 +422,7 @@ export function createStage(canvas, { isTouch, reducedMotion }) {
   scene.add(streaks);
 
   const zenith = new THREE.Group();
-  zenith.position.set(0, 2, -1400);
+  zenith.position.set(ZENITH_POS.x, ZENITH_POS.y, ZENITH_POS.z);
   scene.add(zenith);
   const glowMat = new THREE.ShaderMaterial({
     uniforms: {
@@ -475,15 +521,15 @@ export function createStage(canvas, { isTouch, reducedMotion }) {
   function buildGateGeometry() {
     const hx = field.x + 1.1;
     const hy = field.y + 1.1;
-    const arm = Math.min(hx, hy) * 0.18;
-    const tick = arm * 0.4;
+    const armLen = Math.min(hx, hy) * 0.18;
+    const tick = armLen * 0.4;
     const v = [];
     for (const sx of [-1, 1]) {
       for (const sy of [-1, 1]) {
         const x = sx * hx;
         const y = sy * hy;
-        v.push(x, y, 0, x - sx * arm, y, 0);
-        v.push(x, y, 0, x, y - sy * arm, 0);
+        v.push(x, y, 0, x - sx * armLen, y, 0);
+        v.push(x, y, 0, x, y - sy * armLen, 0);
       }
     }
     v.push(-tick, hy, 0, tick, hy, 0);
@@ -497,42 +543,24 @@ export function createStage(canvas, { isTouch, reducedMotion }) {
     for (const gate of gates) gate.geometry = g;
   }
 
-  const camState = {
-    x: 0,
-    y: CAMERA_LIFT,
-    roll: 0,
-    shakeT: 0,
-    shakeAmp: 0,
-    shakeDur: 0.0001,
-    fovKick: 0,
-    fovOffset: 0
-  };
-  const lookTarget = new THREE.Vector3();
-  const raycaster = new THREE.Raycaster();
-  const ndc = new THREE.Vector2();
-  const tmpV = new THREE.Vector3();
-
   let travel = 0;
   let streakTravel = 0;
-  let lastFov = -1;
-
-  function computeField() {
-    const aspect = size.aspect;
-    baseFov = aspect < 0.85 ? 56 : 46;
-    const halfH = CAMERA_Z * Math.tan(THREE.MathUtils.degToRad(baseFov / 2));
-    field.y = THREE.MathUtils.clamp(halfH * 0.8, 4.5, 8.4);
-    field.x = THREE.MathUtils.clamp(halfH * aspect * 1.06, 3.9, 15);
-  }
+  let intro = 0;
 
   function applySize() {
     const t = TIERS[tierIndex];
     const dpr = Math.min(window.devicePixelRatio || 1, t.dpr);
     renderer.setPixelRatio(dpr);
-    renderer.setSize(size.w, size.h, false);
+    renderer.setSize(size.w, size.h, !hosted ? false : true);
     composer.setPixelRatio(dpr);
     composer.setSize(size.w, size.h);
     fx.uRes.value.set(size.w * dpr, size.h * dpr);
     updatePointScale();
+    if (hosted) {
+      host.camera.aspect = size.aspect;
+      host.camera.updateProjectionMatrix();
+      host.refreshPointScale();
+    }
   }
 
   function updatePointScale() {
@@ -542,14 +570,7 @@ export function createStage(canvas, { isTouch, reducedMotion }) {
   }
 
   function resize() {
-    size.w = Math.max(1, window.innerWidth);
-    size.h = Math.max(1, window.innerHeight);
-    size.aspect = size.w / size.h;
-    camera.aspect = size.aspect;
-    computeField();
-    camera.fov = baseFov;
-    camera.updateProjectionMatrix();
-    lastFov = camera.fov;
+    rig.resize(window.innerWidth, window.innerHeight);
     applySize();
     buildGateGeometry();
     return field;
@@ -604,52 +625,6 @@ export function createStage(canvas, { isTouch, reducedMotion }) {
     governor.lastChange = now;
   }
 
-  function shake(amount, duration) {
-    const amp = reducedMotion ? amount * 0.25 : amount;
-    if (amp >= camState.shakeAmp * (camState.shakeT / camState.shakeDur)) {
-      camState.shakeAmp = amp;
-      camState.shakeDur = Math.max(0.0001, duration);
-      camState.shakeT = duration;
-    }
-  }
-
-  function kickFov(deg) {
-    if (reducedMotion) return;
-    camState.fovKick = Math.min(18, camState.fovKick + deg);
-  }
-
-  function updateCamera(dt, target) {
-    const k = 1 - Math.pow(0.0009, dt);
-    camState.x += (target.x * FOLLOW_X - camState.x) * k;
-    camState.y += (target.y * FOLLOW_Y + CAMERA_LIFT - camState.y) * k;
-    const rollTarget = reducedMotion ? 0 : -target.bank * 0.22;
-    camState.roll += (rollTarget - camState.roll) * k;
-    let sx = 0;
-    let sy = 0;
-    if (camState.shakeT > 0) {
-      camState.shakeT = Math.max(0, camState.shakeT - dt);
-      const f = camState.shakeT / camState.shakeDur;
-      const a = camState.shakeAmp * f * f;
-      sx = (Math.random() - 0.5) * 2 * a;
-      sy = (Math.random() - 0.5) * 2 * a;
-    }
-    camera.position.set(camState.x + sx, camState.y + sy, CAMERA_Z);
-    lookTarget.set(target.x * 0.4 + sx * 0.5, target.y * 0.36 - 1.9 + sy * 0.5, -60);
-    camera.up.set(Math.sin(camState.roll), Math.cos(camState.roll), 0);
-    camera.lookAt(lookTarget);
-
-    camState.fovKick *= Math.pow(0.02, dt);
-    if (camState.fovKick < 0.01) camState.fovKick = 0;
-    camState.fovOffset += (target.fovOffset - camState.fovOffset) * (1 - Math.pow(0.02, dt));
-    const fov = baseFov + camState.fovOffset + camState.fovKick;
-    if (Math.abs(fov - lastFov) > 0.005) {
-      camera.fov = fov;
-      camera.updateProjectionMatrix();
-      lastFov = fov;
-      updatePointScale();
-    }
-  }
-
   function updateWorld(dt, env) {
     const speed = env.speed;
     travel = (travel + speed * dt) % STAR_DEPTH;
@@ -657,7 +632,7 @@ export function createStage(canvas, { isTouch, reducedMotion }) {
     streakTravel = (streakTravel + speed * 1.6 * dt) % 360;
     streakMat.uniforms.uTravel.value = streakTravel;
     streakMat.uniforms.uLen.value = Math.min(60, speed * 0.16 + env.warp * 26);
-    const streakGoal = Math.min(0.9, env.warp * 0.85 + (env.surge ? 0.22 : 0));
+    const streakGoal = Math.min(0.9, env.warp * 0.85 + (env.surge ? 0.22 : 0)) * intro;
     const so = streakMat.uniforms.uOpacity;
     so.value += (streakGoal - so.value) * Math.min(1, dt * 6);
 
@@ -668,20 +643,22 @@ export function createStage(canvas, { isTouch, reducedMotion }) {
       const z = gate.position.z;
       const near = THREE.MathUtils.smoothstep(z, -2, GATE_NEAR - 1);
       const pulse = env.surge ? 0.18 + 0.08 * Math.sin(env.time * 7 + i) : 0;
-      gateMats[i].opacity = (0.16 + pulse + env.gateBoost * 0.35) * (1 - near);
+      gateMats[i].opacity = (0.16 + pulse + env.gateBoost * 0.35) * (1 - near) * intro;
     }
 
-    const scale = env.zenithScale;
-    zenith.scale.setScalar(scale);
+    const grow = easeOutCubic(intro);
+    zenith.scale.setScalar(env.zenithScale * (0.015 + 0.985 * grow));
+    const birth = intro < 1 ? Math.sin(Math.min(1, intro) * Math.PI) * 3.2 : 0;
     const pulse = env.surge ? 0.5 + 0.5 * Math.sin(env.time * 5.5) : 0;
-    coreMat.uniforms.uIntensity.value = 1.3 + pulse * 0.6 + env.zenithFlash * 1.2;
-    glowMat.uniforms.uIntensity.value = 1 + pulse * 0.5 + env.zenithFlash * 0.8;
-    glowMat.uniforms.uWash.value = 0.5 + (env.surge ? 0.35 : 0) + env.zenithFlash * 0.5;
-    ringMat.opacity = 0.22 + pulse * 0.25 + env.zenithFlash * 0.4;
-    ringGroup.rotation.z += dt * 0.05;
+    coreMat.uniforms.uIntensity.value = 1.3 + pulse * 0.6 + env.zenithFlash * 1.2 + birth;
+    glowMat.uniforms.uIntensity.value = (1 + pulse * 0.5 + env.zenithFlash * 0.8 + birth * 0.6) * Math.max(0.05, grow);
+    glowMat.uniforms.uWash.value = (0.5 + (env.surge ? 0.35 : 0) + env.zenithFlash * 0.5) * grow;
+    ringMat.opacity = (0.22 + pulse * 0.25 + env.zenithFlash * 0.4) * grow;
+    ringGroup.rotation.z += dt * (0.05 + (1 - grow) * 1.6);
     for (const child of ringGroup.children) {
       if (child.userData.spin) child.rotation.z += dt * 0.12 * child.userData.spin;
     }
+    starMat.uniforms.uBirth.value = intro;
   }
 
   function setPost(values, dt) {
@@ -690,8 +667,19 @@ export function createStage(canvas, { isTouch, reducedMotion }) {
     fx.uFlash.value = values.flash;
     fx.uGlitch.value = values.glitch;
     fx.uDamage.value = values.damage;
-    fx.uVignette.value = values.vignette;
+    fx.uVignette.value = values.vignette * intro;
+    fx.uGrain.value = 0.024 * intro;
+    fx.uScan.value = 0.035 * intro;
+    fx.uInvert.value += (invertTarget - fx.uInvert.value) * Math.min(1, dt * 5);
     bloomPass.strength = values.bloom;
+  }
+
+  function setIntro(v) {
+    intro = Math.max(0, Math.min(1, v));
+  }
+
+  function setLight(on) {
+    invertTarget = on ? 1 : 0;
   }
 
   function render(dt, time) {
@@ -700,45 +688,21 @@ export function createStage(canvas, { isTouch, reducedMotion }) {
     composer.render(dt);
   }
 
-  function rayToPlaneZ(nx, ny, z, out) {
-    ndc.set(nx, ny);
-    raycaster.setFromCamera(ndc, camera);
-    const o = raycaster.ray.origin;
-    const d = raycaster.ray.direction;
-    if (Math.abs(d.z) < 1e-5) return false;
-    const t = (z - o.z) / d.z;
-    if (t <= 0) return false;
-    out.set(o.x + d.x * t, o.y + d.y * t, z);
-    return true;
-  }
-
-  function project(x, y, z, out) {
-    tmpV.set(x, y, z).project(camera);
-    out.x = (tmpV.x * 0.5 + 0.5) * size.w;
-    out.y = (-tmpV.y * 0.5 + 0.5) * size.h;
-    out.visible = tmpV.z < 1;
-    return out;
-  }
-
-  function worldPerPixel() {
-    const fovRad = THREE.MathUtils.degToRad(camera.fov);
-    return (2 * CAMERA_Z * Math.tan(fovRad / 2)) / size.h;
-  }
-
   function describe() {
     const t = TIERS[tierIndex];
-    return 'WebGL2 · ' + t.name + (t.bloom ? ' · Bloom' : '');
+    return 'WebGL2 · ' + t.name + (t.bloom ? ' · Bloom' : '') + (hosted ? ' · Live starfield' : '');
   }
 
   let contextLost = false;
-  canvas.addEventListener('webglcontextlost', (e) => {
+  const surfaceEl = renderer.domElement;
+  surfaceEl.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
     contextLost = true;
-  });
-  canvas.addEventListener('webglcontextrestored', () => {
+  }, { signal: ac.signal });
+  surfaceEl.addEventListener('webglcontextrestored', () => {
     contextLost = false;
     applySize();
-  });
+  }, { signal: ac.signal });
 
   setTier(tierIndex);
   resize();
@@ -747,27 +711,79 @@ export function createStage(canvas, { isTouch, reducedMotion }) {
     try { renderer.compile(scene, camera); } catch (_) {}
   }
 
+  function zenithScreen(out) {
+    return rig.project(ZENITH_POS.x, ZENITH_POS.y, ZENITH_POS.z, out);
+  }
+
+  function disposeMaterial(m) {
+    if (!m) return;
+    for (const key of Object.keys(m)) {
+      const v = m[key];
+      if (v && v.isTexture) v.dispose();
+    }
+    if (m.uniforms) {
+      for (const u of Object.values(m.uniforms)) {
+        if (u && u.value && u.value.isTexture) u.value.dispose();
+      }
+    }
+    m.dispose();
+  }
+
+  let disposed = false;
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    ac.abort();
+    scene.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) {
+        if (Array.isArray(o.material)) o.material.forEach(disposeMaterial);
+        else disposeMaterial(o.material);
+      }
+      if (o.isInstancedMesh && o.dispose) o.dispose();
+    });
+    if (gateGeo) gateGeo.dispose();
+    try { bloomPass.dispose(); } catch (_) {}
+    try { fxPass.dispose(); } catch (_) {}
+    try { outputPass.dispose(); } catch (_) {}
+    try { composer.dispose(); } catch (_) {}
+    try { renderTarget.dispose(); } catch (_) {}
+    if (hosted) {
+      host.setThemeOverride(null);
+      host.restoreRenderer();
+    } else {
+      try { renderer.dispose(); } catch (_) {}
+      try { renderer.forceContextLoss(); } catch (_) {}
+    }
+  }
+
   return {
     THREE,
+    hosted,
     renderer,
     scene,
     camera,
     field,
     size,
     resize,
-    updateCamera,
+    updateCamera: rig.updateCamera,
     updateWorld,
     setPost,
+    setIntro,
+    setLight,
     render,
-    shake,
-    kickFov,
-    rayToPlaneZ,
-    project,
-    worldPerPixel,
+    shake: rig.shake,
+    kickFov: rig.kickFov,
+    rayToPlaneZ: rig.rayToPlaneZ,
+    project: rig.project,
+    worldPerPixel: rig.worldPerPixel,
+    zenithScreen,
     sampleFrame,
     resetGovernorWindow,
     describe,
     compileAll,
+    bindWorld() {},
+    dispose,
     isContextLost: () => contextLost
   };
 }

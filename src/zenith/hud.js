@@ -1,5 +1,3 @@
-const byId = (id) => document.getElementById(id);
-
 function textSlot(el) {
   let node = el.firstChild;
   if (!node || node.nodeType !== 3 || node.nextSibling) {
@@ -114,8 +112,9 @@ function createFloats(layer, count) {
   return { spawn, update, clear };
 }
 
-export function createHud({ maxHp }) {
-  const body = document.body;
+export function createHud({ maxHp, root }) {
+  const byId = (id) => root.querySelector('#zn-' + id);
+  const body = root;
   const overlays = {
     start: byId('startScreen'),
     over: byId('overScreen'),
@@ -157,7 +156,7 @@ export function createHud({ maxHp }) {
   let comboBarLast = -1;
 
   const powerups = {};
-  for (const el of document.querySelectorAll('#powerups .pu')) {
+  for (const el of root.querySelectorAll('#zn-powerups .pu')) {
     powerups[el.dataset.pu] = {
       el,
       time: textSlot(el.querySelector('.pu-time')),
@@ -198,7 +197,7 @@ export function createHud({ maxHp }) {
       el.setAttribute('aria-hidden', on ? 'false' : 'true');
     }
     const active = document.activeElement;
-    if (active && active !== body && typeof active.blur === 'function') {
+    if (active && root.contains(active) && typeof active.blur === 'function') {
       const host = name ? overlays[name] : null;
       if (!host || !host.contains(active)) active.blur();
     }
@@ -264,7 +263,7 @@ export function createHud({ maxHp }) {
   }
 
   function setMuted(muted) {
-    for (const chip of document.querySelectorAll('[data-action="mute"] .chip-state')) {
+    for (const chip of root.querySelectorAll('[data-action="mute"] .chip-state')) {
       chip.textContent = muted ? 'Off' : 'On';
     }
   }

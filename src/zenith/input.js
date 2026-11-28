@@ -26,7 +26,8 @@ function clampUnit(v) {
   return v < -1 ? -1 : v > 1 ? 1 : v;
 }
 
-export function createInput({ canvas, blastButton, focusButton, onGesture, onDevice }) {
+export function createInput({ canvas, blastButton, focusButton, onGesture, onDevice, signal }) {
+  const opt = (o) => Object.assign({ signal }, o || {});
   const keys = new Set();
   const snap = {
     mode: 'none',
@@ -199,6 +200,7 @@ export function createInput({ canvas, blastButton, focusButton, onGesture, onDev
     if (!el) return;
     let held = false;
     el.addEventListener('pointerdown', (e) => {
+      if (!enabled) return;
       e.preventDefault();
       e.stopPropagation();
       gesture();
@@ -206,33 +208,33 @@ export function createInput({ canvas, blastButton, focusButton, onGesture, onDev
       held = true;
       el.classList.add('active');
       down();
-    });
+    }, opt());
     const release = () => {
       if (!held) return;
       held = false;
       el.classList.remove('active');
       if (up) up();
     };
-    el.addEventListener('pointerup', release);
-    el.addEventListener('pointercancel', release);
-    el.addEventListener('lostpointercapture', release);
-    el.addEventListener('click', (e) => e.preventDefault());
-    el.addEventListener('contextmenu', (e) => e.preventDefault());
+    el.addEventListener('pointerup', release, opt());
+    el.addEventListener('pointercancel', release, opt());
+    el.addEventListener('lostpointercapture', release, opt());
+    el.addEventListener('click', (e) => e.preventDefault(), opt());
+    el.addEventListener('contextmenu', (e) => e.preventDefault(), opt());
   }
 
   bindButton(blastButton, () => { edgeBlast = true; }, null);
   bindButton(focusButton, () => { focusButtonHeld = true; edgeFocusTap = true; }, () => { focusButtonHeld = false; });
 
-  window.addEventListener('keydown', onKeyDown);
-  window.addEventListener('keyup', onKeyUp);
-  window.addEventListener('pointermove', onPointerMove, { passive: true });
-  window.addEventListener('pointerup', onPointerEnd);
-  window.addEventListener('pointercancel', onPointerEnd);
-  canvas.addEventListener('pointerdown', onCanvasPointerDown);
-  canvas.addEventListener('lostpointercapture', onPointerEnd);
-  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-  window.addEventListener('blur', () => reset());
-  document.addEventListener('visibilitychange', () => { if (document.hidden) reset(); });
+  window.addEventListener('keydown', onKeyDown, opt({ capture: true }));
+  window.addEventListener('keyup', onKeyUp, opt({ capture: true }));
+  window.addEventListener('pointermove', onPointerMove, opt({ passive: true }));
+  window.addEventListener('pointerup', onPointerEnd, opt());
+  window.addEventListener('pointercancel', onPointerEnd, opt());
+  canvas.addEventListener('pointerdown', onCanvasPointerDown, opt());
+  canvas.addEventListener('lostpointercapture', onPointerEnd, opt());
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault(), opt());
+  window.addEventListener('blur', () => reset(), opt());
+  document.addEventListener('visibilitychange', () => { if (document.hidden) reset(); }, opt());
 
   function readPad() {
     if (!navigator.getGamepads) return null;

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+    <script>(function(){var p=location.pathname.toLowerCase();if(/^\/game(\/|$)/.test(p)){location.replace('/?launch=zenith');}else if(/^\/matrix(\/|$)/.test(p)){location.replace('/?launch=matrix');}})();</script>
     <script src="/lib/safe-storage.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>404 - Page Not Found</title>
@@ -663,7 +664,7 @@
       <h1 class="message">Lost in <span class="highlight">Space</span></h1>
       <p class="description">
         The page you're looking for has drifted into the void. Try playing
-        <a href="/Game/" class="link-highlight">Zenith Approach</a> while you're here.
+        <a href="/?launch=zenith" class="link-highlight">Zenith Approach</a> while you're here.
       </p>
       <div class="ctas">
         <a href="/" class="btn primary">
@@ -797,7 +798,7 @@
 
   function initRandomButton() {
     const btn = document.getElementById('randomBtn');
-    const pages = ['/', '/curl/', '/?section=links', '/Resume/', '/Game/'];
+    const pages = ['/', '/curl/', '/?section=links', '/Resume/', '/?launch=zenith', '/?launch=matrix'];
     btn?.addEventListener('click', (e) => {
       e.preventDefault();
       window.location.assign(pages[Math.floor(Math.random() * pages.length)]);

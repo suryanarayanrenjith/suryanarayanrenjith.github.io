@@ -206,8 +206,6 @@ const CSP_PAGES = {
     '404.html': { connect: [] },
     'policy.html': { connect: [VERIFY] },
     'Goto/index.html': { connect: [VERIFY, API] },
-    'Game/index.html': { connect: [] },
-    'Matrix/index.html': { connect: [VERIFY] },
     'curl/index.html': { connect: [] },
     'Contact/index.html': {
         connect: [VERIFY, MODEL, 'https://disposable.debounce.io']
@@ -380,9 +378,7 @@ export default defineConfig(({ command }) => {
                 index:    r('index.html'),
                 notfound: r('404.html'),
                 policy:   r('policy.html'),
-                game:     r('Game/index.html'),
                 goto:     r('Goto/index.html'),
-                matrix:   r('Matrix/index.html'),
                 curl:     r('curl/index.html')
             },
             output: {

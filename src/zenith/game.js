@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { createStage, CAMERA_Z } from './stage.js';
+import { createStage2D } from './stage2d.js';
+import { createEffects2D } from './effects2d.js';
 import {
   ET,
   createShip,
@@ -11,7 +13,7 @@ import {
   createReticle
 } from './models.js';
 import { createEffects } from './effects.js';
-import { createAudio } from './audio.js';
+import { createAudio, BGM_VOLUME, MENU_VOLUME, DUCK_VOLUME } from './audio.js';
 import { createInput } from './input.js';
 import { createHud } from './hud.js';
 
@@ -132,17 +134,31 @@ function makeDensePool(size, factory) {
   };
 }
 
-function boot() {
-  const fail = window.__zenithBootFail || (() => {});
-  const canvas = document.getElementById('c');
+function easeOut(t) {
+  const u = 1 - clamp(t, 0, 1);
+  return 1 - u * u * u;
+}
+
+export function createZenith(opts) {
+  const root = opts.root;
+  const surface = opts.surface;
+  const ac = new AbortController();
+  const signal = ac.signal;
+  const q = (id) => root.querySelector('#zn-' + id);
   const reducedMotion = (() => {
     try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; }
   })();
+  const INTRO = reducedMotion ? 0.6 : 1.9;
+  const OUTRO = reducedMotion ? 0.35 : 1.05;
+  let introT = 0;
+  let outroT = -1;
+  let outroResolve = null;
+  let entranceZ = 26;
 
   let touchUI = detectTouchDevice();
   let controlsKind = touchUI ? 'touch' : 'desktop';
   let lastDevice = touchUI ? 'touch' : 'mouse';
-  const hud = createHud({ maxHp: MAX_HP });
+  const hud = createHud({ maxHp: MAX_HP, root });
   const applyDeviceUI = () => {
     hud.setTouchUI(touchUI);
     hud.renderControls(controlsKind);
@@ -153,16 +169,21 @@ function boot() {
         : 'Mouse / WASD steer · Click / J fire · Space blast · Shift focus');
   };
   applyDeviceUI();
-  hud.showOverlay('start');
+  hud.showOverlay(null);
 
-  const stage = createStage(canvas, { isTouch: touchUI, reducedMotion });
-  if (!stage) {
-    fail('WebGL 2 is unavailable — this build needs a 3D-capable browser', true);
-    return;
+  let stage = null;
+  if (opts.webgl !== false) {
+    stage = createStage(opts.host ? null : opts.canvas3d, { isTouch: touchUI, reducedMotion, host: opts.host || null, light: !!opts.light });
   }
+  if (!stage) {
+    stage = createStage2D(opts.canvas2d, { reducedMotion, light: !!opts.light });
+  }
+  if (!stage) throw new Error('No renderer available');
+  const kind = stage.kind === '2d' ? '2d' : stage.hosted ? 'hosted' : 'webgl';
+  root.dataset.renderer = kind;
 
   const { scene, field } = stage;
-  const audio = createAudio(document.getElementById('bgm'), document.getElementById('bgmSource'));
+  const audio = createAudio(q('bgm'), q('bgmSource'));
   hud.setMuted(audio.isMuted());
 
   const ship = Object.assign(createShip(), {
@@ -178,7 +199,8 @@ function boot() {
   const enemyBulletView = createEnemyBullets(scene, MAX_ENEMY_BULLETS);
   const markers = createMarkers(scene, 40);
   const reticle = createReticle(scene);
-  const fx = createEffects(scene);
+  const fx = kind === '2d' ? createEffects2D() : createEffects(scene);
+  if (stage.bindEffects) stage.bindEffects(fx);
 
   const bullets = makeDensePool(MAX_BULLETS, () => ({
     x: 0, y: 0, z: 0, px: 0, py: 0, pz: 0, vx: 0, vy: 0, vz: 0, target: null, age: 0
@@ -255,7 +277,8 @@ function boot() {
   };
 
   const input = createInput({
-    canvas,
+    canvas: surface,
+    signal,
     blastButton: hud.elements.btnBlast,
     focusButton: hud.elements.btnFocus,
     onGesture: () => audio.unlock(),
@@ -272,7 +295,7 @@ function boot() {
     }
   });
 
-  window.addEventListener('pointerdown', () => audio.unlock(), { capture: true, passive: true });
+  window.addEventListener('pointerdown', () => audio.unlock(), { capture: true, passive: true, signal });
 
   const pan = (x) => clamp(x / Math.max(1, field.x), -1, 1) * 0.6;
 
@@ -779,7 +802,7 @@ function boot() {
 
   function updateShipVisual(dt, simDt) {
     const root = ship.root;
-    root.position.set(ship.x, ship.y, 0);
+    root.position.set(ship.x, ship.y, entranceZ);
     const roll = -ship.bank * 1.6;
     const pitch = clamp(ship.vy / MAX_SPEED, -1, 1) * 0.3 - 0.16;
     const yaw = -clamp(ship.vx / MAX_SPEED, -1, 1) * 0.12;
@@ -1325,12 +1348,14 @@ function boot() {
     mode = next;
     modeSince = clock;
     hud.setMode(next);
+    if (opts.onState) { try { opts.onState(next); } catch (_) {} }
     input.setEnabled(next === MODE.PLAYING);
     stage.resetGovernorWindow(performance.now());
   }
 
   function startRun() {
-    if (!ready) return;
+    if (!ready || introT < INTRO || outroT >= 0) return;
+    runs += 1;
     audio.unlock();
     clearWorld();
     hud.resetRun();
@@ -1359,7 +1384,9 @@ function boot() {
     input.reset();
     hud.announce('System Online', 'Survive the approach');
     hud.flashHint(4.5);
-    audio.playBgm(true);
+    clearTimeout(musicTimer);
+    if (audio.bgmPlaying()) audio.setBgmLevel(BGM_VOLUME, 600);
+    else audio.playBgm(true);
     audio.sfx.start();
     stage.kickFov(10);
   }
@@ -1369,7 +1396,7 @@ function boot() {
     setMode(MODE.PAUSED);
     hud.fillPause({ score: g.score, level: g.level, timeMs: g.runMs, reason });
     hud.showOverlay('pause');
-    audio.stopBgm(250);
+    audio.setBgmLevel(DUCK_VOLUME, 350);
     audio.sfx.pause();
     if (lastDevice === 'keys' || lastDevice === 'pad') setTimeout(() => { if (mode === MODE.PAUSED) hud.focusPrimary('pause'); }, 300);
   }
@@ -1430,6 +1457,10 @@ function boot() {
     });
     hud.showOverlay('over');
     if (lastDevice === 'keys' || lastDevice === 'pad') setTimeout(() => { if (mode === MODE.OVER) hud.focusPrimary('over'); }, 700);
+    clearTimeout(musicTimer);
+    musicTimer = setTimeout(() => {
+      if (mode === MODE.OVER && outroT < 0 && !disposed) audio.playBgm(false, MENU_VOLUME, 1600);
+    }, 900);
   }
 
   function abortRun() {
@@ -1441,6 +1472,8 @@ function boot() {
 
   function goMenu() {
     clearWorld();
+    clearTimeout(musicTimer);
+    audio.playBgm(false, MENU_VOLUME, 900);
     setMode(MODE.MENU);
     ship.root.visible = true;
     ship.invuln = 0;
@@ -1458,6 +1491,7 @@ function boot() {
       if (mode === MODE.PLAYING) pauseGame();
       else if (mode === MODE.PAUSED) resumeGame();
       else if ((mode === MODE.MENU || mode === MODE.OVER) && lastDevice === 'pad') startRun();
+      else if ((mode === MODE.MENU || mode === MODE.OVER) && outroT < 0 && opts.onExit) opts.onExit();
     }
     if (inp.confirm) {
       if (mode === MODE.MENU || mode === MODE.OVER) startRun();
@@ -1469,25 +1503,34 @@ function boot() {
     }
   }
 
-  document.getElementById('startBtn').addEventListener('click', () => startRun());
-  document.getElementById('retryBtn').addEventListener('click', () => startRun());
-  document.getElementById('menuBtn').addEventListener('click', () => goMenu());
-  document.getElementById('resumeBtn').addEventListener('click', () => resumeGame());
-  document.getElementById('quitBtn').addEventListener('click', () => abortRun());
-  document.getElementById('pauseBtn').addEventListener('click', (e) => {
-    e.preventDefault();
-    pauseGame();
-  });
-  for (const chip of document.querySelectorAll('[data-action="mute"]')) {
-    chip.addEventListener('click', () => toggleMute());
+  q('startBtn').addEventListener('click', () => startRun(), { signal });
+  q('retryBtn').addEventListener('click', () => startRun(), { signal });
+  q('menuBtn').addEventListener('click', () => goMenu(), { signal });
+  q('resumeBtn').addEventListener('click', () => resumeGame(), { signal });
+  q('quitBtn').addEventListener('click', () => abortRun(), { signal });
+  for (const chip of root.querySelectorAll('[data-action="mute"]')) {
+    chip.addEventListener('click', () => toggleMute(), { signal });
+  }
+  for (const btn of root.querySelectorAll('[data-action="matrix"]')) {
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (outroT < 0 && opts.onSwitch) opts.onSwitch('matrix');
+    }, { signal });
+  }
+  for (const btn of root.querySelectorAll('[data-action="exit"]')) {
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (opts.onExit) opts.onExit();
+    }, { signal });
   }
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && mode === MODE.PLAYING) pauseGame('Signal lost · tab hidden');
-  });
+    audio.holdBgm(document.hidden);
+  }, { signal });
   window.addEventListener('blur', () => {
     if (mode === MODE.PLAYING) pauseGame('Signal lost · window unfocused');
-  });
+  }, { signal });
 
   let resizeQueued = false;
   const onResize = () => {
@@ -1501,8 +1544,8 @@ function boot() {
       if (mode === MODE.PAUSED) stage.render(0, clock);
     });
   };
-  window.addEventListener('resize', onResize);
-  window.addEventListener('orientationchange', onResize);
+  window.addEventListener('resize', onResize, { signal });
+  window.addEventListener('orientationchange', onResize, { signal });
 
   enemyKit.prewarm({ [ET.ASTEROID]: 14, [ET.SPEEDER]: 5, [ET.TANK]: 3, [ET.SHOOTER]: 4 });
   pickupKit.release(pickupKit.acquire('hp'));
@@ -1520,8 +1563,13 @@ function boot() {
 
   let last = performance.now();
 
+  let rafId = 0;
+  let runs = 0;
+  let disposed = false;
+  let musicTimer = 0;
   function frame(now) {
-    requestAnimationFrame(frame);
+    if (disposed) return;
+    if (!stage.hosted) rafId = requestAnimationFrame(frame);
     const rawMs = now - last;
     last = now;
     const dt = Math.min(Math.max(rawMs, 0), 50) / 1000;
@@ -1533,6 +1581,28 @@ function boot() {
     }
     if (mode === MODE.PAUSED) return;
     clock += dt;
+
+    if (outroT >= 0) {
+      outroT += dt;
+      const o = clamp(outroT / OUTRO, 0, 1);
+      stage.setIntro(1 - o);
+      entranceZ = -easeOut(o) * 60;
+      if (o >= 1 && outroResolve) {
+        const done = outroResolve;
+        outroResolve = null;
+        done();
+      }
+    } else if (introT < INTRO) {
+      introT = Math.min(INTRO, introT + dt);
+      const p = introT / INTRO;
+      stage.setIntro(p);
+      entranceZ = (1 - easeOut(clamp((p - 0.25) / 0.75, 0, 1))) * 26;
+      if (introT >= INTRO) {
+        entranceZ = 0;
+        hud.showOverlay('start');
+        if (opts.onIntroDone) { try { opts.onIntroDone(); } catch (_) {} }
+      }
+    }
 
     const playing = mode === MODE.PLAYING;
     let simDt = dt;
@@ -1548,7 +1618,7 @@ function boot() {
       g.deathTimer -= dt;
     } else {
       if (mode === MODE.MENU) idleShip(dt);
-      updateAmbient(dt);
+      if (introT > INTRO * 0.35 && outroT < 0) updateAmbient(dt);
     }
 
     updateEnemies(simDt, playing);
@@ -1595,6 +1665,11 @@ function boot() {
     env.zenithFlash = g.zenithFlash;
     env.time = clock;
     stage.updateWorld(simDt, env);
+    if (stage.hosted && opts.host) {
+      const surge = env.surge ? 1.8 : 1;
+      const lead = outroT >= 0 ? 1 + clamp(outroT / OUTRO, 0, 1) * 5 : introT < INTRO ? 0.4 + (introT / INTRO) * 1.6 : 1;
+      opts.host.setFlight({ speed: (0.6 + (env.speed / WORLD_SPEED) * 1.4 + g.warp * 2.5) * surge * lead });
+    }
 
     camTarget.x = ship.x;
     camTarget.y = ship.y;
@@ -1623,20 +1698,80 @@ function boot() {
     }
   }
 
+  stage.bindWorld({ ship, enemies, bullets, enemyBullets, pickups, reticle });
   setMode(MODE.MENU);
   hud.update(fillHud(), 0);
   ready = true;
-  window.__zenithBoot = true;
   hud.setBoot('Renderer online · ' + stage.describe(), 'ready');
-  requestAnimationFrame((t) => {
-    last = t;
-    frame(t);
-  });
-}
+  last = performance.now();
+  audio.unlock();
+  audio.playBgm(true, MENU_VOLUME, reducedMotion ? 600 : 2400);
+  setTimeout(() => { if (!disposed) audio.sfx.birth(); }, 60);
+  if (stage.hosted) {
+    opts.host.setFlight({ speed: 0.4 });
+    opts.host.warpBurst();
+    opts.host.attach(frame);
+  } else {
+    rafId = requestAnimationFrame((t) => {
+      last = t;
+      frame(t);
+    });
+  }
 
-try {
-  boot();
-} catch (_) {
-  const fail = window.__zenithBootFail;
-  if (fail) fail('3D engine failed to start');
+  function togglePause() {
+    if (mode === MODE.PLAYING) pauseGame('Paused from the dock');
+    else if (mode === MODE.PAUSED) resumeGame();
+  }
+
+  function outro() {
+    if (mode === MODE.PLAYING || mode === MODE.PAUSED || mode === MODE.DYING) setMode(MODE.OVER);
+    hud.showOverlay(null);
+    input.setEnabled(false);
+    clearTimeout(musicTimer);
+    audio.stopBgm(Math.round(OUTRO * 900));
+    audio.sfx.collapse();
+    if (stage.hosted && opts.host) opts.host.warpBurst();
+    if (outroT < 0) outroT = 0;
+    return new Promise((resolve) => {
+      outroResolve = resolve;
+      setTimeout(() => {
+        if (outroResolve) {
+          outroResolve = null;
+          resolve();
+        }
+      }, (OUTRO + 0.6) * 1000);
+    });
+  }
+
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    clearTimeout(musicTimer);
+    ac.abort();
+    cancelAnimationFrame(rafId);
+    if (stage.hosted && opts.host) {
+      opts.host.detach();
+      opts.host.setFlight(null);
+    }
+    try { audio.dispose(); } catch (_) {}
+    try { clearWorld(); } catch (_) {}
+    try { stage.dispose(); } catch (_) {}
+  }
+
+  return {
+    kind,
+    describe: () => stage.describe(),
+    mode: () => mode,
+    togglePause,
+    pause: () => pauseGame('Paused'),
+    resume: resumeGame,
+    toggleMute,
+    setLight(on) {
+      stage.setLight(!!on);
+    },
+    zenithScreen: (out) => stage.zenithScreen(out),
+    summary: () => ({ runs, score: g.score, best: g.best, level: g.level }),
+    outro,
+    dispose
+  };
 }

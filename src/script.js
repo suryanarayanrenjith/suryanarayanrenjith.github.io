@@ -1064,6 +1064,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const SQUARE_SPRITE = makeSquareTexture();
 
+    let birthLevel = 1;
+
     const STAR_VERT = [
         'attribute float aSize;',
         'attribute float aPhase;',
@@ -1074,6 +1076,7 @@ document.addEventListener("DOMContentLoaded", () => {
         'uniform float uScale;',
         'uniform float uSizeScale;',
         'uniform float uOpacity;',
+        'uniform float uBirth;',
         'uniform float uTwinkle;',
         'uniform float uTintMix;',
         'uniform vec3 uBase;',
@@ -1091,6 +1094,13 @@ document.addEventListener("DOMContentLoaded", () => {
         '  vAlpha = clamp(uOpacity * aAlpha * shimmer, 0.0, 1.0);',
         '  vColor = uBase * mix(vec3(1.0), aTint, uTintMix);',
         '  gl_Position = projectionMatrix * mv;',
+        '  if (uBirth < 0.999) {',
+        '    float seed = fract(aPhase * 7.31 + aRate * 3.17 + aSize * 1.93);',
+        '    float t = clamp(uBirth * 1.6 - seed * 0.6, 0.0, 1.0);',
+        '    float e = 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t);',
+        '    gl_Position.xy *= e;',
+        '    vAlpha *= smoothstep(0.0, 0.3, t);',
+        '  }',
         '}'
     ].join('\n');
 
@@ -1174,7 +1184,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 map: SQUARE_SPRITE,
                 size: profile.baseSize,
                 transparent: true,
-                opacity: 0.95 * profile.bright,
+                opacity: 0.95 * profile.bright * birthLevel,
                 blending: THREE.AdditiveBlending,
                 depthWrite: false,
                 sizeAttenuation: true
@@ -1186,6 +1196,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 uScale: { value: currentPointScale() },
                 uSizeScale: { value: 1 },
                 uOpacity: { value: 0.95 * profile.bright },
+                uBirth: { value: birthLevel },
                 uTwinkle: { value: profile.twinkleAmp },
                 uTintMix: { value: profile.tint },
                 uRing: { value: profile.ring || 0 },
@@ -1389,6 +1400,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 uScale: { value: currentPointScale() },
                 uSizeScale: { value: 1 },
                 uOpacity: { value: 1 },
+                uBirth: { value: birthLevel },
                 uTwinkle: { value: 0 },
                 uTintMix: { value: 1 },
                 uRing: { value: 0 },
@@ -1477,9 +1489,14 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     let themeIsLight = document.body.classList.contains('light-theme');
+    let themeOverride = null;
 
     function applyTheme(light) {
         themeIsLight = light;
+        paintTheme(themeOverride === null ? light : themeOverride);
+    }
+
+    function paintTheme(light) {
         for (const shell of allShells) {
             const darkColor = shell.name === 'hero' ? 0x1a1a1a : 0x222222;
             shell.material.blending = light ? THREE.NormalBlending : THREE.AdditiveBlending;
@@ -1502,7 +1519,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         if (nebulaMesh) {
             nebulaMesh.visible = !light;
-            nebulaMesh.material.uniforms.uOpacity.value = 0.42;
+            nebulaMesh.material.uniforms.uOpacity.value = 0.42 * birthLevel;
         }
 
         pointLight.color.setHex(light ? 0x222222 : 0xffffff);
@@ -1728,9 +1745,45 @@ document.addEventListener("DOMContentLoaded", () => {
         shell.geometry.attributes.position.needsUpdate = true;
     }
 
+    let hostFrame = null;
+    let flight = null;
+
+    function applyBirth(v) {
+        birthLevel = Math.max(0, Math.min(1, Number(v) || 0));
+        for (const shell of allShells) {
+            if (useStarShader) shell.material.uniforms.uBirth.value = birthLevel;
+            else shell.material.opacity = 0.95 * shell.profile.bright * birthLevel;
+        }
+        if (meteorMaterial) meteorMaterial.uniforms.uBirth.value = birthLevel;
+        if (nebulaMesh) nebulaMesh.material.uniforms.uOpacity.value = 0.42 * birthLevel;
+    }
+    const TAU = Math.PI * 2;
+
+    function nearestTurn(v) {
+        return Math.round(v / TAU) * TAU;
+    }
+
+    function steerForFlight(dt) {
+        const k = 1 - Math.pow(0.04, dt);
+        camera.rotation.x += (0 - camera.rotation.x) * k;
+        camera.rotation.y += (0 - camera.rotation.y) * k;
+        camera.rotation.z += (0 - camera.rotation.z) * k;
+        if (Math.abs(camera.fov - 75) > 0.01) {
+            camera.fov += (75 - camera.fov) * k;
+            camera.updateProjectionMatrix();
+        }
+        for (const shell of allShells) {
+            const r = shell.points.rotation;
+            r.x += (nearestTurn(r.x) - r.x) * k;
+            r.y += (nearestTurn(r.y) - r.y) * k;
+        }
+        pointLight.position.x *= 1 - k;
+        pointLight.position.y *= 1 - k;
+    }
+
     function advanceWarp() {
         const burstMultiplier = 1 + warpBurstIntensity * 14;
-        const step = 16 * burstMultiplier;
+        const step = 16 * burstMultiplier * (flight ? flight.speed : 1);
         for (const shell of allShells) {
             const v = shell.vertices;
             const s = shell.speeds;
@@ -2126,13 +2179,13 @@ function switchCameraPosition() {
 }
 
     window.addEventListener('sectionChanged', () => {
-        if (!starfieldFrozen) {
+        if (!starfieldFrozen && !flight) {
             switchCameraPosition();
         }
     });
 
 document.addEventListener('keydown', (event) => {
-    if (starfieldFrozen) return;
+    if (starfieldFrozen || flight) return;
     if (event.ctrlKey && event.shiftKey) {
         if (['Digit5', 'Digit6', 'Digit7', 'Digit8'].includes(event.code)) {
             event.preventDefault();
@@ -2149,11 +2202,15 @@ document.addEventListener('keydown', (event) => {
         const dt = Math.min((now - lastFrameTime) / 1000, 0.05);
         lastFrameTime = now;
 
-        if (!starfieldFrozen) {
+        if (!starfieldFrozen || flight) {
             shaderClock += dt;
 
-            applyMouseAcceleration();
-            animateStars();
+            if (flight) {
+                steerForFlight(dt);
+            } else {
+                applyMouseAcceleration();
+                animateStars();
+            }
             updateShells();
             applyShockwaveEffect();
             applyTwinkleEffect();
@@ -2166,8 +2223,78 @@ document.addEventListener('keydown', (event) => {
             }
         }
 
-        renderer.render(scene, camera);
+        if (hostFrame) {
+            try {
+                hostFrame(now);
+            } catch (err) {
+                hostFrame = null;
+                renderer.render(scene, camera);
+            }
+        } else {
+            renderer.render(scene, camera);
+        }
         requestAnimationFrame(render);
+    }
+
+    function refreshPointScale() {
+        const scale = currentPointScale();
+        for (const shell of allShells) setShellUniform(shell, 'uScale', scale);
+        if (meteorMaterial) meteorMaterial.uniforms.uScale.value = scale;
+    }
+
+    const starfieldHost = {
+        THREE,
+        renderer,
+        scene,
+        camera,
+        canvas,
+        attach(frameFn) {
+            hostFrame = typeof frameFn === 'function' ? frameFn : null;
+        },
+        detach() {
+            hostFrame = null;
+        },
+        setFlight(cfg) {
+            if (cfg && !flight) {
+                gsap.killTweensOf(camera);
+                gsap.killTweensOf(camera.position);
+                gsap.killTweensOf(camera.rotation);
+                gsap.killTweensOf(pointLight.position);
+                for (const shell of allShells) gsap.killTweensOf(shell.points.rotation);
+            }
+            flight = cfg ? { speed: Math.max(0, Number(cfg.speed) || 1) } : null;
+        },
+        warpBurst() {
+            triggerWarpBurst();
+            shockwaveTime = 1.0;
+        },
+        setBirth: applyBirth,
+        getBirth: () => birthLevel,
+        hasBirth: () => useStarShader,
+        setThemeOverride(light) {
+            themeOverride = light === null || light === undefined ? null : !!light;
+            paintTheme(themeOverride === null ? themeIsLight : themeOverride);
+        },
+        refreshPointScale,
+        restoreRenderer() {
+            renderer.setRenderTarget(null);
+            renderer.toneMapping = THREE.NoToneMapping;
+            renderer.toneMappingExposure = 1;
+            renderer.outputColorSpace = THREE.SRGBColorSpace;
+            renderer.setClearColor(0x000000, 0);
+            renderer.autoClear = true;
+            renderer.setPixelRatio(window.devicePixelRatio);
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            refreshPointScale();
+        },
+        isFrozen: () => starfieldFrozen
+    };
+    try {
+        Object.defineProperty(window, '__suryaStarfield', { value: Object.freeze(starfieldHost), configurable: true });
+    } catch (e) {
+        window.__suryaStarfield = starfieldHost;
     }
 
     setupCameraInputControl();

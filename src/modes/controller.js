@@ -1,0 +1,1251 @@
+import './modes.css';
+
+const body = document.body;
+const DECODE = '01@#$%&*!?<>{}[]=/\\|~^_:;ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const KANA = 'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ0123456789';
+const MAX_DECODE_CHARS = 900;
+const MAX_FALLING = 420;
+const ZENITH_TRACK = '/assets/Zenith_Approach.mp3';
+
+let active = null;
+let busy = false;
+let game = null;
+let rain = null;
+let rainRoot = null;
+let dock = null;
+let removeGuard = null;
+let wrapped = [];
+let told2d = false;
+let returnTo = null;
+let hudShown = false;
+let savedItemStyles = null;
+let pendingRestore = null;
+let warmEl = null;
+const birthState = { v: 1 };
+const siteMusic = { wasPlaying: false, volume: 1, raf: 0 };
+
+const reduced = (() => {
+  try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; }
+})();
+const gsapLib = () => (window.gsap && typeof window.gsap.to === 'function' ? window.gsap : null);
+const animeLib = () => (typeof window.anime === 'function' ? window.anime : null);
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const isLight = () => body.classList.contains('light-theme');
+const pick = (s) => s[(Math.random() * s.length) | 0];
+const center = () => ({ x: window.innerWidth / 2, y: window.innerHeight / 2, visible: true });
+const fmt = (n) => {
+  try { return Number(n || 0).toLocaleString('en-US'); } catch (_) { return String(n || 0); }
+};
+
+function notify(payload) {
+  try { if (window.SuryaNotify) window.SuryaNotify.push(payload); } catch (_) {}
+}
+
+function emit(mode, on) {
+  try { window.dispatchEvent(new CustomEvent('surya:mode', { detail: { mode, active: on } })); } catch (_) {}
+}
+
+function setTitle(mode) {
+  try { if (typeof window.setPageTitleMode === 'function') window.setPageTitleMode(mode); } catch (_) {}
+}
+
+function starHost() {
+  const h = window.__suryaStarfield;
+  if (!h || !window.__webglStarfieldActive || window.__canvasFallbackActive) return null;
+  return h;
+}
+
+function birthTo(target, seconds, ease) {
+  const host = starHost();
+  if (!host || typeof host.setBirth !== 'function') return Promise.resolve();
+  const g = gsapLib();
+  if (g) g.killTweensOf(birthState);
+  if (!g || reduced || seconds <= 0) {
+    birthState.v = target;
+    host.setBirth(target);
+    return Promise.resolve();
+  }
+  birthState.v = host.getBirth();
+  return new Promise((resolve) => {
+    g.to(birthState, {
+      v: target,
+      duration: seconds,
+      ease,
+      onUpdate() { host.setBirth(birthState.v); },
+      onComplete: resolve,
+      onInterrupt: resolve
+    });
+  });
+}
+
+function settleBirth() {
+  const host = starHost();
+  if (!host || typeof host.setBirth !== 'function') return;
+  const g = gsapLib();
+  if (g && g.isTweening(birthState)) return;
+  if (host.getBirth() < 1) birthTo(1, 0.9, 'expo.out');
+}
+
+function tweenVolume(a, to, ms, done) {
+  cancelAnimationFrame(siteMusic.raf);
+  let from = 1;
+  try { from = a.volume; } catch (_) {}
+  const t0 = performance.now();
+  const step = (now) => {
+    const k = Math.min(1, (now - t0) / Math.max(1, ms));
+    try { a.volume = Math.max(0, Math.min(1, from + (to - from) * k)); } catch (_) {}
+    if (k < 1) siteMusic.raf = requestAnimationFrame(step);
+    else if (done) done();
+  };
+  siteMusic.raf = requestAnimationFrame(step);
+}
+
+function siteMusicOut(ms) {
+  const a = window.__bgAudio;
+  if (!a || a.paused) return;
+  if (!siteMusic.wasPlaying) {
+    try { siteMusic.volume = a.volume > 0.05 ? a.volume : 1; } catch (_) { siteMusic.volume = 1; }
+  }
+  siteMusic.wasPlaying = true;
+  window.__bgmModeHandoff = true;
+  tweenVolume(a, 0, reduced ? 120 : ms, () => {
+    try { a.pause(); } catch (_) {}
+    try { a.volume = siteMusic.volume; } catch (_) {}
+  });
+}
+
+function siteMusicIn(ms) {
+  const a = window.__bgAudio;
+  if (!a || !siteMusic.wasPlaying) {
+    window.__bgmModeHandoff = false;
+    return;
+  }
+  siteMusic.wasPlaying = false;
+  let wanted = true;
+  try { wanted = sessionStorage.getItem('musicPlaying') === 'true'; } catch (_) {}
+  cancelAnimationFrame(siteMusic.raf);
+  if (!wanted) {
+    try { a.volume = siteMusic.volume; } catch (_) {}
+    window.__bgmModeHandoff = false;
+    return;
+  }
+  try { a.volume = 0; } catch (_) {}
+  let p = null;
+  try { p = a.play(); } catch (_) {}
+  const go = () => {
+    window.__bgmModeHandoff = false;
+    tweenVolume(a, siteMusic.volume, reduced ? 200 : ms);
+  };
+  if (p && typeof p.then === 'function') {
+    p.then(go, () => {
+      window.__bgmModeHandoff = false;
+      try { a.volume = siteMusic.volume; } catch (_) {}
+    });
+  } else go();
+}
+
+function warmTrack() {
+  if (warmEl) return;
+  try {
+    warmEl = new Audio();
+    warmEl.preload = 'auto';
+    warmEl.src = ZENITH_TRACK;
+    warmEl.load();
+  } catch (_) {
+    warmEl = null;
+  }
+}
+
+function closeOverlays() {
+  const palette = document.getElementById('commandPalette');
+  if (palette && (palette.classList.contains('is-open') || palette.getAttribute('aria-hidden') === 'false')) {
+    const close = document.getElementById('commandPaletteClose');
+    if (close) close.click();
+  }
+  if (body.classList.contains('shortcuts-open')) {
+    const close = document.getElementById('closeModal');
+    if (close) close.click();
+  }
+  for (const preview of document.querySelectorAll('#p4-preview-overlay.is-open')) {
+    const close = preview.querySelector('[data-p4-close]');
+    if (close) close.click();
+    else preview.classList.remove('is-open');
+  }
+}
+
+function installGuard() {
+  if (removeGuard) removeGuard();
+  const stop = (e) => { e.stopImmediatePropagation(); };
+  const opts = { capture: true };
+  window.addEventListener('keydown', stop, opts);
+  window.addEventListener('keyup', stop, opts);
+  window.addEventListener('keypress', stop, opts);
+  removeGuard = () => {
+    window.removeEventListener('keydown', stop, opts);
+    window.removeEventListener('keyup', stop, opts);
+    window.removeEventListener('keypress', stop, opts);
+    removeGuard = null;
+  };
+}
+
+function ensureDock() {
+  if (dock) return dock;
+  const header = document.querySelector('header');
+  if (!header) return null;
+  dock = document.createElement('button');
+  dock.type = 'button';
+  dock.id = 'modeDock';
+  dock.className = 'mode-dock';
+  dock.hidden = true;
+  const glyph = document.createElement('span');
+  glyph.className = 'mode-dock-glyph';
+  glyph.setAttribute('aria-hidden', 'true');
+  glyph.appendChild(document.createElement('i'));
+  glyph.appendChild(document.createElement('i'));
+  const label = document.createElement('span');
+  label.className = 'mode-dock-label';
+  dock.appendChild(glyph);
+  dock.appendChild(label);
+  header.appendChild(dock);
+  dock.addEventListener('click', onDockClick);
+  return dock;
+}
+
+function setDock(kind, text) {
+  if (!dock) return;
+  dock.dataset.kind = kind;
+  const label = dock.querySelector('.mode-dock-label');
+  if (label.textContent !== text) {
+    label.textContent = text;
+    const g = gsapLib();
+    if (g && !reduced) g.fromTo(label, { opacity: 0, y: 5 }, { opacity: 1, y: 0, duration: 0.25, ease: 'power2.out', clearProps: 'all' });
+  }
+  dock.setAttribute('aria-label', text);
+}
+
+function onDockClick(e) {
+  e.preventDefault();
+  if (busy) return;
+  if (active === 'zenith' && game) {
+    const mode = game.mode();
+    if (mode === 'playing' || mode === 'paused') game.togglePause();
+    else exit();
+  } else if (active === 'matrix' && rain) {
+    const open = rain.togglePanel();
+    dock.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+}
+
+function navItems(header) {
+  return header ? header.querySelectorAll('.menu-bar > ul > li:not(#buttonhide)') : [];
+}
+
+function snapshotNav(trustComputed) {
+  if (pendingRestore) pendingRestore();
+  const header = document.querySelector('header');
+  const items = navItems(header);
+  const bar = header ? header.querySelector('.menu-bar') : null;
+  savedItemStyles = Array.from(bar ? [bar, ...items] : items, (el) => [el, el.style.cssText, trustComputed ? getComputedStyle(el).opacity : null]);
+}
+
+function restoreNavStyle([el, css, opacity]) {
+  el.style.cssText = css;
+  if (opacity !== null && getComputedStyle(el).opacity !== opacity) el.style.opacity = opacity;
+}
+
+function flipHeader(apply, fromRect) {
+  const header = document.querySelector('header');
+  const g = gsapLib();
+  if (!header || !g || reduced) {
+    apply();
+    return Promise.resolve();
+  }
+  const from = fromRect || header.getBoundingClientRect();
+  apply();
+  const to = header.getBoundingClientRect();
+  g.killTweensOf(header);
+  header.classList.add('mode-morphing');
+  return new Promise((resolve) => {
+    g.fromTo(header,
+      { width: from.width, height: from.height, boxSizing: 'border-box' },
+      {
+        width: to.width,
+        height: to.height,
+        duration: 0.6,
+        ease: 'expo.inOut',
+        onComplete() {
+          g.set(header, { clearProps: 'width,height,boxSizing' });
+          header.classList.remove('mode-morphing');
+          resolve();
+        }
+      });
+  });
+}
+
+async function morphToDock(kind, text, opts) {
+  const o = opts || {};
+  const d = ensureDock();
+  if (!d) return;
+  const header = document.querySelector('header');
+  const items = navItems(header);
+  const g = gsapLib();
+  if (!o.snapshotTaken) snapshotNav(true);
+  setDock(kind, text);
+  if (!o.fromRect && g && !reduced && items.length) {
+    await new Promise((resolve) => {
+      g.to(items, { opacity: 0, y: -10, filter: 'blur(6px)', duration: 0.26, stagger: 0.045, ease: 'power2.in', onComplete: resolve });
+    });
+  }
+  await flipHeader(() => {
+    body.classList.add('mode-docked');
+    d.hidden = false;
+  }, o.fromRect);
+  if (g && !reduced) {
+    g.fromTo(d.children, { opacity: 0, y: 8, filter: 'blur(4px)' }, { opacity: 1, y: 0, filter: 'blur(0px)', duration: 0.42, stagger: 0.07, ease: 'power3.out', clearProps: 'all' });
+  }
+  if (header) {
+    header.classList.remove('mode-scan');
+    void header.offsetWidth;
+    header.classList.add('mode-scan');
+  }
+}
+
+async function morphFromDock(opts) {
+  const o = opts || {};
+  if (!dock) {
+    if (o.onApply) o.onApply();
+    return;
+  }
+  const header = document.querySelector('header');
+  const items = navItems(header);
+  const g = gsapLib();
+  if (g && !reduced) {
+    await new Promise((resolve) => {
+      g.to(dock.children, { opacity: 0, y: -6, filter: 'blur(4px)', duration: 0.22, stagger: 0.05, ease: 'power2.in', onComplete: resolve });
+    });
+  }
+  const saved = savedItemStyles || [];
+  savedItemStyles = null;
+  const bar = header ? header.querySelector('.menu-bar') : null;
+  await flipHeader(() => {
+    body.classList.remove('mode-docked');
+    dock.hidden = true;
+    dock.removeAttribute('aria-expanded');
+    if (g) g.set(dock.children, { clearProps: 'all' });
+    if (o.onApply) {
+      if (g && items.length) {
+        g.killTweensOf(items);
+        g.set(items, { clearProps: 'opacity,transform,filter' });
+      }
+      saved.forEach(([el, css]) => { el.style.cssText = css; });
+      o.onApply();
+    }
+  });
+  if (o.onApply) {
+    pendingRestore = null;
+    if (header) {
+      header.classList.remove('mode-scan');
+      void header.offsetWidth;
+      header.classList.add('mode-scan');
+    }
+    return;
+  }
+  const restoreOne = restoreNavStyle;
+  saved.filter(([el]) => el === bar).forEach(restoreOne);
+  const restore = () => {
+    pendingRestore = null;
+    if (g && items.length) {
+      g.killTweensOf(items);
+      g.set(items, { clearProps: 'opacity,transform,filter' });
+    }
+    saved.filter(([el]) => el !== bar).forEach(restoreOne);
+  };
+  pendingRestore = restore;
+  if (g && !reduced && items.length) {
+    g.fromTo(items, { opacity: 0, y: -10, filter: 'blur(6px)' }, {
+      opacity: 1,
+      y: 0,
+      filter: 'blur(0px)',
+      duration: 0.42,
+      stagger: 0.06,
+      ease: 'power3.out',
+      onComplete() {
+        if (pendingRestore === restore) restore();
+      }
+    });
+  } else {
+    restore();
+  }
+  if (header) {
+    header.classList.remove('mode-scan');
+    void header.offsetWidth;
+    header.classList.add('mode-scan');
+  }
+}
+
+function splitLetters(el, text) {
+  el.textContent = text;
+  if (typeof window.Letterize === 'function') {
+    try {
+      const l = new window.Letterize({ targets: el });
+      if (l && l.listAll && l.listAll.length) return Array.from(l.listAll);
+    } catch (_) {}
+  }
+  el.textContent = '';
+  return text.split('').map((ch) => {
+    const s = document.createElement('span');
+    s.textContent = ch;
+    el.appendChild(s);
+    return s;
+  });
+}
+
+function decode(spans, staggerMs, resolveMs, alphabet) {
+  const timers = [];
+  spans.forEach((span, i) => {
+    const original = span.dataset.ch !== undefined ? span.dataset.ch : span.textContent;
+    span.dataset.ch = original;
+    if (original === ' ') return;
+    timers.push(setTimeout(() => {
+      const iv = setInterval(() => { span.textContent = pick(alphabet); }, 45);
+      timers.push(iv);
+      timers.push(setTimeout(() => {
+        clearInterval(iv);
+        span.textContent = original;
+      }, resolveMs));
+    }, staggerMs * i));
+  });
+  return () => timers.forEach((t) => { clearTimeout(t); clearInterval(t); });
+}
+
+function buildStage(initials, name, opts) {
+  const o = opts || {};
+  const stage = document.createElement('div');
+  stage.className = 'launch-stage' + (o.cosmic ? ' is-cosmic' : '') + (o.bare ? ' is-bare' : '');
+  stage.setAttribute('aria-hidden', 'true');
+  stage.innerHTML =
+    '<div class="launch-veil"></div>' +
+    '<div class="launch-rays"></div>' +
+    '<div class="launch-frame preloader-inner">' +
+    '<div class="preloader-corner preloader-corner-tl"></div>' +
+    '<div class="preloader-corner preloader-corner-tr"></div>' +
+    '<div class="preloader-corner preloader-corner-bl"></div>' +
+    '<div class="preloader-corner preloader-corner-br"></div>' +
+    '<div class="preloader-line preloader-line-top"></div>' +
+    '<div class="preloader-initials"><span class="preloader-letter-s"></span><span class="preloader-divider-line"></span><span class="preloader-letter-r"></span></div>' +
+    '<div class="preloader-fullname launch-name"></div>' +
+    '<div class="preloader-rule"></div>' +
+    '<div class="preloader-progress"><span class="preloader-progress-pct">[ 0% ]</span></div>' +
+    '<div class="preloader-line preloader-line-bottom"></div>' +
+    '<div class="preloader-particles"></div>' +
+    '<div class="launch-scan"></div>' +
+    '</div>' +
+    '<div class="launch-core"><i class="core-glow"></i><i class="core-ring"></i><i class="core-ring r2"></i><i class="core-brackets"></i><i class="core-square"></i></div>' +
+    '<div class="launch-shock"><i></i><i></i><i></i></div>' +
+    '<div class="launch-flash"></div>';
+  stage.querySelector('.preloader-letter-s').textContent = initials[0] || '';
+  stage.querySelector('.preloader-letter-r').textContent = initials[1] || '';
+  const particles = stage.querySelector('.preloader-particles');
+  if (!o.bare) {
+    for (let i = 0; i < 24; i++) {
+      const dot = document.createElement('div');
+      dot.className = 'preloader-particle';
+      dot.style.left = Math.random() * 100 + '%';
+      dot.style.top = Math.random() * 100 + '%';
+      particles.appendChild(dot);
+    }
+  }
+  document.body.appendChild(stage);
+  const nameEl = stage.querySelector('.launch-name');
+  const letters = o.bare ? [] : splitLetters(nameEl, name);
+  const c = center();
+  stage.style.setProperty('--fx', c.x + 'px');
+  stage.style.setProperty('--fy', c.y + 'px');
+  return { stage, letters, pct: stage.querySelector('.preloader-progress-pct') };
+}
+
+function popFrame(st) {
+  const A = animeLib();
+  const { stage, letters } = st;
+  stage.classList.add('is-on');
+  if (!A || reduced) {
+    stage.classList.add('is-static');
+    return { finished: Promise.resolve(), stopDecode: () => {} };
+  }
+  let stopDecode = () => {};
+  const tl = A.timeline({ easing: 'easeOutExpo' });
+  tl.add({ targets: stage.querySelector('.launch-veil'), opacity: [0, 1], duration: 420, easing: 'easeOutQuad' }, 0);
+  tl.add({ targets: stage.querySelector('.launch-frame'), scale: [1.55, 1], opacity: [0, 1], filter: ['blur(14px)', 'blur(0px)'], duration: 720 }, 0);
+  tl.add({ targets: stage.querySelectorAll('.preloader-corner'), width: [0, 34], height: [0, 34], opacity: [0, 1], duration: 900, easing: 'easeOutElastic(1, .55)', delay: A.stagger(70) }, 40);
+  tl.add({ targets: stage.querySelectorAll('.preloader-particle'), opacity: [0, () => 0.12 + Math.random() * 0.4], translateX: () => A.random(-110, 110), translateY: () => A.random(-110, 110), scale: [0, () => 0.5 + Math.random() * 1.6], duration: 1100, delay: A.stagger(25, { from: 'center' }) }, 60);
+  tl.add({ targets: stage.querySelectorAll('.preloader-line-top, .preloader-line-bottom'), width: [0, 180], opacity: [0, 1], duration: 700, easing: 'easeInOutQuart' }, 120);
+  tl.add({ targets: stage.querySelector('.preloader-letter-s'), opacity: [0, 1], translateY: [60, 0], duration: 800 }, 240);
+  tl.add({ targets: stage.querySelector('.preloader-divider-line'), height: [0, 56], opacity: [0, 0.3], duration: 600, easing: 'easeInOutQuart' }, 340);
+  tl.add({ targets: stage.querySelector('.preloader-letter-r'), opacity: [0, 1], translateY: [-60, 0], duration: 800 }, 420);
+  tl.add({ targets: stage.querySelector('.launch-name'), opacity: [0, 1], duration: 60 }, 560);
+  tl.add({
+    targets: letters,
+    opacity: [0, 1],
+    duration: 120,
+    delay: A.stagger(16),
+    begin() { stopDecode = decode(letters, 24, 620, DECODE); }
+  }, 580);
+  tl.add({ targets: stage.querySelector('.preloader-rule'), width: [0, 96], opacity: [0, 1], duration: 520, easing: 'easeInOutQuart' }, 760);
+  tl.add({ targets: stage.querySelector('.preloader-progress'), opacity: [0, 1], translateY: [10, 0], duration: 420 }, 700);
+  tl.add({ targets: stage.querySelector('.preloader-initials'), opacity: [1, 0.25, 1, 0.5, 1], translateX: [0, -5, 4, -1, 0], duration: 260, easing: 'easeInOutQuad' }, 1180);
+  const g = gsapLib();
+  const scan = stage.querySelector('.launch-scan');
+  if (g && scan) {
+    g.fromTo(scan, { yPercent: -120, opacity: 0 }, { yPercent: 620, opacity: 1, duration: 1.1, ease: 'power2.inOut', delay: 0.32, onComplete() { g.set(scan, { opacity: 0 }); } });
+  }
+  return { finished: tl.finished, stopDecode: () => stopDecode() };
+}
+
+function runProgress(el, getTarget) {
+  let shown = 0;
+  let stopped = false;
+  const tick = () => {
+    if (stopped) return;
+    const target = getTarget();
+    shown += (target - shown) * 0.18 + 0.15;
+    shown = Math.min(shown, target);
+    const p = Math.round(shown);
+    const pad = p < 10 ? '  ' : p < 100 ? ' ' : '';
+    el.textContent = Math.random() < 0.18 && p < 96 ? '[ ' + pick('!@#$%&*01') + pick('01') + pick('01') + '% ]' : '[ ' + pad + p + '% ]';
+    setTimeout(tick, 55);
+  };
+  tick();
+  return () => {
+    stopped = true;
+    el.textContent = '[ 100% ]';
+  };
+}
+
+function placeCore(st, x, y) {
+  const core = st.stage.querySelector('.launch-core');
+  core.style.left = x + 'px';
+  core.style.top = y + 'px';
+  st.stage.style.setProperty('--fx', x + 'px');
+  st.stage.style.setProperty('--fy', y + 'px');
+}
+
+function shockwave(st) {
+  const g = gsapLib();
+  if (!g || reduced) return;
+  const rings = st.stage.querySelectorAll('.launch-shock i');
+  const rays = st.stage.querySelector('.launch-rays');
+  const reach = Math.hypot(window.innerWidth, window.innerHeight) * 2.1;
+  g.fromTo(rings,
+    { width: 6, height: 6, opacity: 0.95 },
+    { width: (i) => reach * (1 - i * 0.24), height: (i) => reach * (1 - i * 0.24), opacity: 0, duration: (i) => 1.1 + i * 0.3, ease: 'expo.out', stagger: 0.08 });
+  if (rays) {
+    const tl = g.timeline();
+    tl.fromTo(rays, { scale: 0.12, opacity: 0, rotation: -10 }, { scale: 0.7, opacity: 0.9, rotation: -4, duration: 0.16, ease: 'power2.out' });
+    tl.to(rays, { scale: 3.2, opacity: 0, rotation: 12, duration: 1.35, ease: 'power3.out' });
+  }
+}
+
+async function collapseToCore(st, onPeak) {
+  const A = animeLib();
+  const { stage } = st;
+  const c = center();
+  placeCore(st, c.x, c.y);
+  if (!A || reduced) {
+    stage.classList.add('is-core');
+    if (onPeak) await onPeak();
+    return;
+  }
+  const corners = stage.querySelectorAll('.preloader-corner');
+  const tl = A.timeline({ easing: 'easeInExpo' });
+  tl.add({ targets: stage.querySelectorAll('.preloader-initials, .launch-name, .preloader-progress, .preloader-rule'), scaleY: [1, 0.04], opacity: [1, 0], duration: 360 }, 0);
+  tl.add({ targets: stage.querySelectorAll('.preloader-line'), width: 0, opacity: 0, duration: 340 }, 40);
+  tl.add({ targets: stage.querySelectorAll('.preloader-particle'), translateX: 0, translateY: 0, left: '50%', top: '50%', opacity: [null, 0.9], scale: 0.4, duration: 420, delay: A.stagger(8) }, 0);
+  corners.forEach((corner) => {
+    const r = corner.getBoundingClientRect();
+    tl.add({ targets: corner, translateX: c.x - (r.left + r.width / 2), translateY: c.y - (r.top + r.height / 2), width: 14, height: 14, duration: 520, easing: 'easeInOutExpo' }, 60);
+  });
+  tl.add({ targets: corners, opacity: 0, scale: 0.2, duration: 160 }, 560);
+  tl.add({ targets: stage.querySelector('.launch-core'), opacity: [0, 1], scale: [0, 1], duration: 380, easing: 'easeOutBack' }, 420);
+  tl.add({ targets: stage.querySelectorAll('.core-ring'), scale: [0.2, 1], opacity: [0, 0.9], duration: 520, easing: 'easeOutExpo', delay: A.stagger(90) }, 460);
+  tl.add({ targets: stage.querySelector('.launch-flash'), opacity: [0, 0.92, 0], duration: 700, easing: 'easeOutQuad' }, 600);
+  tl.add({ targets: stage.querySelector('.launch-veil'), opacity: 0, duration: 900, easing: 'easeInOutQuad' }, 700);
+  await wait(650);
+  if (onPeak) await onPeak();
+  await tl.finished;
+}
+
+async function fadeCoreTo(st, x, y) {
+  const A = animeLib();
+  const core = st.stage.querySelector('.launch-core');
+  if (!A || reduced) {
+    core.style.opacity = '0';
+    return;
+  }
+  await A({ targets: core, left: x, top: y, duration: 520, easing: 'easeInOutQuad' }).finished;
+  await A({ targets: core, opacity: 0, scale: 0.35, duration: 900, easing: 'easeInQuad' }).finished;
+}
+
+async function pulseAt(x, y) {
+  const st = buildStage(['', ''], '', { cosmic: true, bare: true });
+  placeCore(st, x, y);
+  st.stage.classList.add('is-on');
+  const A = animeLib();
+  if (!A || reduced) {
+    await wait(120);
+    st.stage.remove();
+    return;
+  }
+  A({ targets: st.stage.querySelector('.launch-core'), opacity: [0, 1, 0], scale: [0.3, 1.3, 2.2], duration: 760, easing: 'easeOutExpo' });
+  A({ targets: st.stage.querySelector('.launch-flash'), opacity: [0, 0.7, 0], duration: 620, easing: 'easeOutQuad' });
+  shockwave(st);
+  await wait(1300);
+  st.stage.remove();
+}
+
+async function expandFromCore(st, x, y, opts) {
+  const o = opts || {};
+  const A = animeLib();
+  const { stage } = st;
+  placeCore(st, x, y);
+  stage.classList.add('is-on', 'is-return');
+  if (!A || reduced) {
+    stage.classList.add('is-static');
+    await wait(400);
+    if (o.onReveal) o.onReveal();
+    return;
+  }
+  const tl = A.timeline({ easing: 'easeOutExpo' });
+  tl.add({ targets: stage.querySelector('.launch-core'), opacity: [0, 1], scale: [0.3, 1.25], duration: 420 }, 0);
+  tl.add({ targets: stage.querySelector('.launch-flash'), opacity: [0, 0.85, 0], duration: 760, easing: 'easeOutQuad' }, 260);
+  tl.add({ targets: stage.querySelector('.launch-core'), opacity: 0, scale: 2.4, duration: 520, easing: 'easeInExpo' }, 520);
+  tl.add({ targets: stage.querySelector('.launch-veil'), opacity: [0, 1], duration: 420, easing: 'easeOutQuad' }, 380);
+  tl.add({ targets: stage.querySelector('.launch-frame'), scale: [0.4, 1], opacity: [0, 1], filter: ['blur(12px)', 'blur(0px)'], duration: 760 }, 600);
+  tl.add({ targets: stage.querySelectorAll('.preloader-corner'), width: [0, 34], height: [0, 34], opacity: [0, 1], duration: 800, easing: 'easeOutElastic(1, .6)', delay: A.stagger(60) }, 640);
+  tl.add({ targets: stage.querySelectorAll('.preloader-line-top, .preloader-line-bottom'), width: [0, 180], opacity: [0, 1], duration: 620, easing: 'easeInOutQuart' }, 700);
+  tl.add({ targets: stage.querySelector('.preloader-letter-s'), opacity: [0, 1], translateY: [50, 0], duration: 700 }, 760);
+  tl.add({ targets: stage.querySelector('.preloader-divider-line'), height: [0, 56], opacity: [0, 0.3], duration: 520 }, 820);
+  tl.add({ targets: stage.querySelector('.preloader-letter-r'), opacity: [0, 1], translateY: [-50, 0], duration: 700 }, 880);
+  tl.add({ targets: stage.querySelector('.launch-name'), opacity: [0, 1], duration: 60 }, 940);
+  tl.add({ targets: st.letters, opacity: [0, 1], duration: 100, delay: A.stagger(14), begin() { decode(st.letters, 20, 520, DECODE); } }, 960);
+  setTimeout(() => shockwave(st), 280);
+  await tl.finished;
+  await wait(380);
+  if (o.onReveal) o.onReveal();
+  const out = A.timeline({ easing: 'easeInExpo' });
+  out.add({ targets: stage.querySelectorAll('.preloader-corner'), width: 0, height: 0, opacity: 0, duration: 420, delay: A.stagger(50, { direction: 'reverse' }) }, 0);
+  out.add({ targets: stage.querySelectorAll('.preloader-line, .preloader-rule'), width: 0, opacity: 0, duration: 360 }, 60);
+  out.add({ targets: stage.querySelector('.launch-frame'), opacity: [1, 0], translateY: [0, -40], scale: [1, 0.96], duration: 520 }, 100);
+  out.add({ targets: stage.querySelector('.launch-veil'), opacity: 0, duration: 520, easing: 'easeOutQuad' }, 260);
+  await out.finished;
+}
+
+function assembleHud() {
+  const g = gsapLib();
+  const hud = document.querySelector('#zenith #zn-hud');
+  if (!g || reduced || !hud) return;
+  const cols = hud.querySelectorAll('.col');
+  cols.forEach((col, i) => {
+    g.fromTo(col.children,
+      { opacity: 0, x: i === 0 ? -18 : 18, filter: 'blur(6px)' },
+      { opacity: 1, x: 0, filter: 'blur(0px)', duration: 0.55, ease: 'power3.out', stagger: 0.06, delay: 0.15, clearProps: 'opacity,transform,filter' });
+  });
+}
+
+function zenithCallbacks() {
+  return {
+    onExit: () => exit(),
+    onSwitch: (to) => launch(to),
+    onState: (mode) => {
+      if (mode === 'playing') {
+        setDock('pause', 'Pause');
+        if (!hudShown) {
+          hudShown = true;
+          assembleHud();
+        }
+      } else if (mode === 'paused') setDock('play', 'Resume');
+      else setDock('exit', 'Exit');
+    },
+    onIntroDone: () => {
+      const root = document.getElementById('zenith');
+      if (root) setTimeout(() => root.classList.remove('zn-fresh'), 1400);
+    }
+  };
+}
+
+async function launchZenith(opts) {
+  const switching = !!(opts && opts.switching);
+  const fold = (opts && opts.fold) || null;
+  const dockOpts = fold ? { fromRect: fold.fromRect, snapshotTaken: true } : undefined;
+  const light = isLight();
+  const st = buildStage(['Z', 'A'], 'ZENITH APPROACH', { cosmic: true });
+  body.classList.remove('mode-live');
+  body.classList.add('mode-active', 'mode-zenith', 'mode-stage');
+  emit('zenith', true);
+  installGuard();
+  setTitle('zenith');
+  siteMusicOut(1500);
+  warmTrack();
+  hudShown = false;
+  const host = starHost();
+  if (host) {
+    try { host.setFlight({ speed: 0.35 }); } catch (_) {}
+  }
+  const implode = birthTo(0, 1.6, 'power3.in');
+  const pop = popFrame(st);
+  if (switching) {
+    ensureDock();
+    setDock('exit', 'Exit');
+  } else {
+    morphToDock('exit', 'Exit', dockOpts);
+  }
+  let progress = 6;
+  const stopProgress = runProgress(st.pct, () => progress);
+  const minTime = wait(reduced ? 200 : 1700);
+  let mod;
+  try {
+    const loading = import('../zenith/index.js');
+    progress = 38;
+    mod = await loading;
+    progress = 88;
+    await Promise.all([minTime, pop.finished, implode]);
+    progress = 100;
+  } catch (err) {
+    stopProgress();
+    pop.stopDecode();
+    st.stage.remove();
+    if (host) {
+      try { host.setFlight(null); } catch (_) {}
+    }
+    await abortLaunch('Zenith Approach could not load', 'The game module failed to download. Check your connection and try again.');
+    return;
+  }
+  stopProgress();
+  pop.stopDecode();
+  await wait(140);
+
+  let peakCoords = center();
+  await collapseToCore(st, async () => {
+    try {
+      game = mod.mountZenith({ light, ...zenithCallbacks() });
+      installGuard();
+      const pt = { x: 0, y: 0, visible: true };
+      game.zenithScreen(pt);
+      if (pt.visible) peakCoords = { x: pt.x, y: pt.y };
+      if (game.kind === '2d' && !told2d) {
+        told2d = true;
+        notify({ type: 'info', key: 'zenith:renderer', title: 'Running in 2D mode', message: 'WebGL 2 is unavailable here, so Zenith Approach is drawing with the 2D canvas fallback.', duration: 6000 });
+      }
+    } catch (err) {
+      game = null;
+    }
+    if (game) {
+      shockwave(st);
+      birthTo(1, 2.6, 'expo.out');
+    }
+  });
+  warmEl = null;
+  if (!game) {
+    st.stage.remove();
+    if (host) {
+      try { host.setFlight(null); } catch (_) {}
+    }
+    await abortLaunch('Zenith Approach failed to start', 'The renderer could not initialise on this device.');
+    return;
+  }
+  body.classList.remove('mode-stage');
+  body.classList.add('mode-live');
+  await fadeCoreTo(st, peakCoords.x, peakCoords.y);
+  st.stage.remove();
+}
+
+async function abortLaunch(title, message) {
+  notify({ type: 'error', key: 'mode:failed', title, message });
+  await morphFromDock();
+  if (removeGuard) removeGuard();
+  body.classList.remove('mode-active', 'mode-zenith', 'mode-matrix', 'mode-stage', 'mode-live');
+  settleBirth();
+  siteMusicIn(1200);
+  emit(active, false);
+  active = null;
+  if (returnTo === 'terminal' && typeof window.resumeTerminal === 'function') {
+    returnTo = null;
+    window.resumeTerminal({ lines: ['[' + (title.indexOf('Matrix') === 0 ? 'matrix' : 'zenith') + '] ' + message] });
+  } else {
+    returnTo = null;
+    setTitle('default');
+  }
+}
+
+async function exitZenith(next, onResume) {
+  const pt = center();
+  let summary = null;
+  if (game) {
+    try { game.zenithScreen(pt); } catch (_) {}
+    try { summary = game.summary ? game.summary() : null; } catch (_) {}
+  }
+  if (!pt.visible) Object.assign(pt, center());
+  const leaving = game ? game.exit() : Promise.resolve();
+  game = null;
+  const implode = birthTo(0, 1.0, 'power2.in');
+  if (next === 'matrix') {
+    await Promise.all([leaving, implode]);
+    body.classList.remove('mode-zenith', 'mode-stage', 'mode-live');
+    return { summary, pt };
+  }
+  if (next === 'terminal') {
+    await leaving;
+    siteMusicIn(1800);
+    pulseAt(pt.x, pt.y);
+    birthTo(1, 2.2, 'expo.out');
+    body.classList.add('mode-stage');
+    body.classList.remove('mode-live', 'mode-zenith');
+    await morphFromDock({ onApply: () => { if (onResume) onResume(pt, summary); } });
+    return { summary, pt, resumed: !!onResume };
+  }
+  await wait(reduced ? 0 : 650);
+  body.classList.add('mode-stage');
+  body.classList.remove('mode-live');
+  const st = buildStage(['S', 'R'], 'SURYANARAYAN RENJITH', { cosmic: true });
+  siteMusicIn(2400);
+  let dockOut = Promise.resolve();
+  await expandFromCore(st, pt.x, pt.y, {
+    onReveal: () => {
+      birthTo(1, 2.4, 'expo.out');
+      dockOut = morphFromDock();
+    }
+  });
+  await leaving;
+  await dockOut;
+  st.stage.remove();
+  body.classList.remove('mode-zenith', 'mode-stage');
+  return { summary, pt };
+}
+
+function collectText(root) {
+  const out = [];
+  if (!root) return out;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+      const p = node.parentElement;
+      if (!p || p.closest('script, style, noscript, svg, .static-mirror[hidden]')) return NodeFilter.FILTER_REJECT;
+      const r = p.getBoundingClientRect();
+      if (r.width === 0 || r.bottom < 0 || r.top > window.innerHeight) return NodeFilter.FILTER_REJECT;
+      return NodeFilter.FILTER_ACCEPT;
+    }
+  });
+  let total = 0;
+  while (walker.nextNode() && total < MAX_DECODE_CHARS) {
+    out.push(walker.currentNode);
+    total += walker.currentNode.nodeValue.length;
+  }
+  return out;
+}
+
+function wrapText(nodes) {
+  const spans = [];
+  wrapped = [];
+  for (const node of nodes) {
+    const frag = document.createDocumentFragment();
+    const holder = document.createElement('span');
+    holder.className = 'mx-wrap';
+    for (const ch of node.nodeValue) {
+      if (/\s/.test(ch)) {
+        holder.appendChild(document.createTextNode(ch));
+      } else {
+        const s = document.createElement('span');
+        s.className = 'mx-ch';
+        s.textContent = ch;
+        s.dataset.ch = ch;
+        holder.appendChild(s);
+        spans.push(s);
+      }
+    }
+    frag.appendChild(holder);
+    wrapped.push({ holder, original: node });
+    node.parentNode.replaceChild(frag, node);
+  }
+  return spans;
+}
+
+function unwrapText() {
+  for (const { holder, original } of wrapped) {
+    if (holder.isConnected) holder.parentNode.replaceChild(original, holder);
+  }
+  wrapped = [];
+}
+
+async function glitchBurst(ms) {
+  const g = document.createElement('div');
+  g.className = 'mx-glitch';
+  for (let i = 0; i < 7; i++) {
+    const band = document.createElement('i');
+    band.style.top = Math.random() * 100 + '%';
+    band.style.height = 2 + Math.random() * 9 + 'vh';
+    band.style.animationDelay = Math.random() * 120 + 'ms';
+    g.appendChild(band);
+  }
+  document.body.appendChild(g);
+  body.classList.add('mx-shake');
+  await wait(ms);
+  body.classList.remove('mx-shake');
+  g.remove();
+}
+
+async function launchMatrix(opts) {
+  const switching = !!(opts && opts.switching);
+  const fold = (opts && opts.fold) || null;
+  const dockOpts = fold ? { fromRect: fold.fromRect, snapshotTaken: true } : undefined;
+  const light = isLight();
+  body.classList.remove('mode-live');
+  body.classList.add('mode-active', 'mode-matrix');
+  emit('matrix', true);
+  installGuard();
+  setTitle('matrix');
+  const host = starHost();
+  if (host) {
+    try { host.warpBurst(); host.setFlight({ speed: 9 }); } catch (_) {}
+  }
+  const modP = import('./matrix.js');
+  let dockP;
+  if (switching) {
+    ensureDock();
+    setDock('matrix', 'Matrix');
+    dockP = Promise.resolve();
+  } else {
+    dockP = morphToDock('matrix', 'Matrix', dockOpts);
+  }
+  if (!reduced) await glitchBurst(switching ? 360 : 460);
+
+  const content = document.getElementById('content');
+  const textHidden = switching || body.classList.contains('experimental-zen-mode');
+  const spans = reduced || textHidden ? [] : wrapText(collectText(content));
+  const A = animeLib();
+  if (spans.length && A) {
+    spans.forEach((s) => s.classList.add('is-hot'));
+    await A({
+      targets: spans,
+      opacity: [1, 1],
+      duration: 40,
+      delay: A.stagger(Math.max(1, Math.round(520 / spans.length)), { from: 'center' }),
+      begin() { decode(spans, Math.max(1, 520 / spans.length), 380, KANA); }
+    }).finished;
+    await wait(260);
+  }
+
+  let mod;
+  try {
+    mod = await modP;
+  } catch (err) {
+    unwrapText();
+    if (host) {
+      try { host.setFlight(null); } catch (_) {}
+    }
+    await dockP;
+    await abortLaunch('Matrix could not load', 'The rain module failed to download. Check your connection and try again.');
+    return;
+  }
+
+  rainRoot = document.createElement('div');
+  rainRoot.className = 'mx-root' + (light ? ' mx-light' : '');
+  rainRoot.innerHTML = '<canvas class="mx-canvas" aria-label="Digital rain"></canvas>' + mod.MATRIX_PANEL;
+  document.body.appendChild(rainRoot);
+  rain = mod.createMatrixRain({
+    canvas: rainRoot.querySelector('.mx-canvas'),
+    root: rainRoot,
+    light,
+    onExit: () => exit(),
+    onSwitch: (to) => launch(to)
+  });
+  installGuard();
+
+  const layer = document.createElement('div');
+  layer.className = 'mx-fall';
+  document.body.appendChild(layer);
+  const seeds = [];
+  const clones = [];
+  spans.slice(0, MAX_FALLING).forEach((s) => {
+    const r = s.getBoundingClientRect();
+    if (r.width === 0) return;
+    const c = document.createElement('span');
+    c.className = 'mx-fall-ch';
+    c.textContent = pick(KANA);
+    c.style.left = r.left + 'px';
+    c.style.top = r.top + 'px';
+    c.style.fontSize = getComputedStyle(s).fontSize;
+    layer.appendChild(c);
+    clones.push(c);
+    seeds.push({ x: r.left, y: r.top });
+  });
+  rain.seed(seeds);
+  body.classList.add('mode-stage');
+  requestAnimationFrame(() => rainRoot.classList.add('is-on'));
+  const g = gsapLib();
+  if (g && clones.length) {
+    await new Promise((resolve) => {
+      g.to(clones, {
+        y: () => window.innerHeight * (0.6 + Math.random() * 0.6),
+        rotation: () => (Math.random() - 0.5) * 70,
+        opacity: 0,
+        duration: () => 0.9 + Math.random() * 0.8,
+        ease: 'power2.in',
+        stagger: { each: 0.0025, from: 'random' },
+        onComplete: resolve
+      });
+    });
+  } else {
+    await wait(600);
+  }
+  layer.remove();
+  if (host) {
+    try { host.setFlight(null); } catch (_) {}
+  }
+  settleBirth();
+  await dockP;
+  body.classList.add('mode-live');
+}
+
+async function exitMatrix(next, onResume) {
+  const host = starHost();
+  const draining = rain ? rain.drain() : Promise.resolve();
+  const dockOut = next === 'site' ? morphFromDock() : Promise.resolve();
+  if (host && next !== 'zenith') {
+    try { host.warpBurst(); } catch (_) {}
+  }
+  await draining;
+  if (rain) rain.dispose();
+  rain = null;
+  if (rainRoot) {
+    rainRoot.classList.remove('is-on');
+    const r = rainRoot;
+    rainRoot = null;
+    setTimeout(() => r.remove(), next === 'zenith' ? 80 : 520);
+  }
+  if (next === 'zenith') {
+    unwrapText();
+    body.classList.remove('mode-matrix', 'mode-stage', 'mode-live');
+    return { pt: center() };
+  }
+  if (next === 'terminal') {
+    unwrapText();
+    body.classList.add('mode-stage');
+    body.classList.remove('mode-live');
+    const pt = center();
+    await morphFromDock({ onApply: () => { if (onResume) onResume(pt); } });
+    body.classList.remove('mode-matrix');
+    return { pt, resumed: !!onResume };
+  }
+  body.classList.remove('mode-stage', 'mode-live');
+  const spans = Array.from(document.querySelectorAll('#content .mx-ch'));
+  const A = animeLib();
+  if (spans.length && A && !reduced) {
+    spans.forEach((s) => { s.textContent = pick(KANA); });
+    await wait(120);
+    await A({
+      targets: spans,
+      opacity: [0.2, 1],
+      duration: 260,
+      easing: 'easeOutQuad',
+      delay: A.stagger(Math.max(1, Math.round(700 / spans.length))),
+      begin() { decode(spans, Math.max(1, 700 / spans.length), 320, KANA); }
+    }).finished;
+    await wait(420);
+  }
+  unwrapText();
+  await dockOut;
+  body.classList.remove('mode-matrix');
+  return { pt: center() };
+}
+
+function summaryLines(was, result) {
+  if (was === 'zenith') {
+    const s = result && result.summary;
+    if (!s || !s.runs) {
+      return ['[zenith] session closed · no runs flown', 'type `zenith` to launch again, or `matrix` to dive into the rain'];
+    }
+    return [
+      '[zenith] session closed · ' + s.runs + ' run' + (s.runs === 1 ? '' : 's') + ' · last score ' + fmt(s.score) + ' · best ' + fmt(s.best) + ' · level ' + s.level,
+      'type `zenith` to fly again, or `matrix` to dive into the rain'
+    ];
+  }
+  return ['[matrix] you unplugged · welcome back to the shell', 'type `matrix` to go back in, or `zenith` to fly'];
+}
+
+async function switchTo(name) {
+  busy = true;
+  const from = active;
+  try {
+    if (from === 'zenith' && name === 'matrix') {
+      await exitZenith('matrix');
+      emit('zenith', false);
+      active = 'matrix';
+      siteMusicIn(1600);
+      await launchMatrix({ switching: true });
+    } else if (from === 'matrix' && name === 'zenith') {
+      await exitMatrix('zenith');
+      emit('matrix', false);
+      active = 'zenith';
+      await launchZenith({ switching: true });
+    }
+  } finally {
+    busy = false;
+  }
+  return true;
+}
+
+function foldTerminal() {
+  if (!body.classList.contains('cli-overlay-open')) return null;
+  if (typeof window.suspendTerminal !== 'function') return null;
+  const header = document.querySelector('header');
+  snapshotNav(false);
+  const fromRect = header ? header.getBoundingClientRect() : null;
+  const items = navItems(header);
+  const g = gsapLib();
+  if (g && items.length) g.set(items, { opacity: 0 });
+  else items.forEach((li) => { li.style.opacity = '0'; });
+  try { window.suspendTerminal(); } catch (_) {}
+  if (body.classList.contains('cli-overlay-open')) {
+    savedItemStyles.forEach(restoreNavStyle);
+    savedItemStyles = null;
+    return null;
+  }
+  return { fromRect };
+}
+
+export async function launch(name) {
+  if (name !== 'zenith' && name !== 'matrix') return false;
+  if (busy) return false;
+  if (active) {
+    if (active === name) return false;
+    return switchTo(name);
+  }
+  busy = true;
+  active = name;
+  returnTo = null;
+  closeOverlays();
+  try {
+    const fold = foldTerminal();
+    if (fold) returnTo = 'terminal';
+    if (body.classList.contains('cli-overlay-open') && typeof window.closeTerminalOverlay === 'function') {
+      window.closeTerminalOverlay();
+      await wait(360);
+    }
+    if (name === 'zenith') await launchZenith({ fold });
+    else await launchMatrix({ fold });
+  } finally {
+    busy = false;
+  }
+  return true;
+}
+
+function resumeTerminalWith(lines) {
+  return (pt) => {
+    if (typeof window.resumeTerminal === 'function') window.resumeTerminal({ origin: pt, lines });
+  };
+}
+
+export async function exit() {
+  if (busy || !active) return false;
+  busy = true;
+  const was = active;
+  const back = returnTo;
+  returnTo = null;
+  let result = null;
+  try {
+    if (back === 'terminal') {
+      result = was === 'zenith'
+        ? await exitZenith('terminal', (pt, summary) => resumeTerminalWith(summaryLines('zenith', { summary }))(pt))
+        : await exitMatrix('terminal', resumeTerminalWith(summaryLines('matrix')));
+    } else {
+      result = was === 'zenith' ? await exitZenith('site') : await exitMatrix('site');
+    }
+  } finally {
+    if (removeGuard) removeGuard();
+    body.classList.remove('mode-active', 'mode-docked', 'mode-live', 'mode-stage', 'mode-zenith', 'mode-matrix');
+    active = null;
+    busy = false;
+    settleBirth();
+    emit(was, false);
+    if (back === 'terminal') {
+      if (!(result && result.resumed) && typeof window.resumeTerminal === 'function') {
+        window.resumeTerminal({ origin: result && result.pt, lines: summaryLines(was, result) });
+      }
+    } else {
+      setTitle('default');
+    }
+  }
+  return true;
+}
+
+document.addEventListener('click', (e) => {
+  const trigger = e.target && e.target.closest ? e.target.closest('[data-launch]') : null;
+  if (!trigger) return;
+  e.preventDefault();
+  const name = trigger.getAttribute('data-launch');
+  setTimeout(() => launch(name), 60);
+});
+
+const SECRET = ['KeyM', 'KeyA', 'KeyT', 'KeyR', 'KeyI', 'KeyX'];
+let secretBuffer = [];
+window.addEventListener('keydown', (e) => {
+  if (active || busy || e.ctrlKey || e.metaKey || e.altKey) return;
+  const t = e.target;
+  if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) {
+    secretBuffer = [];
+    return;
+  }
+  secretBuffer.push(e.code);
+  if (secretBuffer.length > SECRET.length) secretBuffer.shift();
+  if (secretBuffer.length === SECRET.length && SECRET.every((c, i) => secretBuffer[i] === c)) {
+    secretBuffer = [];
+    launch('matrix');
+  }
+});
+
+window.addEventListener('themeChanged', (e) => {
+  const light = !!(e.detail && e.detail.light);
+  if (game) game.setLight(light);
+  if (rain) rain.setLight(light);
+  if (rainRoot) rainRoot.classList.toggle('mx-light', light);
+});
+
+function readLaunchParam() {
+  try {
+    const url = new URL(window.location.href);
+    const want = url.searchParams.get('launch');
+    if (want !== 'zenith' && want !== 'matrix') return null;
+    url.searchParams.delete('launch');
+    window.history.replaceState(window.history.state, '', url.pathname + (url.search ? url.search : '') + url.hash);
+    return want;
+  } catch (_) {
+    return null;
+  }
+}
+
+const pending = readLaunchParam();
+if (pending) {
+  let queued = false;
+  const go = () => {
+    if (queued) return;
+    queued = true;
+    setTimeout(() => launch(pending), 350);
+  };
+  if (body.classList.contains('loaded')) go();
+  else {
+    const mo = new MutationObserver(() => {
+      if (body.classList.contains('loaded')) {
+        mo.disconnect();
+        go();
+      }
+    });
+    mo.observe(body, { attributes: true, attributeFilter: ['class'] });
+    setTimeout(() => { mo.disconnect(); go(); }, 9000);
+  }
+}
+
+const api = { launch, exit, active: () => active, busy: () => busy };
+try {
+  Object.defineProperty(window, 'SuryaModes', { value: Object.freeze(api), configurable: false });
+} catch (_) {
+  window.SuryaModes = api;
+}

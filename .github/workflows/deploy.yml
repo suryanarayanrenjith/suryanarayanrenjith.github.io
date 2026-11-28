@@ -45,7 +45,7 @@ jobs:
             echo "::error::dist/ was not produced — check vite.config.js"
             exit 1
           fi
-          for page in index.html 404.html policy.html Game/index.html Goto/index.html Matrix/index.html curl/index.html Contact/index.html Resume/index.html; do
+          for page in index.html 404.html policy.html Goto/index.html curl/index.html Contact/index.html Resume/index.html; do
             if ! grep -q 'http-equiv="Content-Security-Policy"' "dist/$page"; then
               echo "::error::dist/$page is missing its Content-Security-Policy"
               exit 1
