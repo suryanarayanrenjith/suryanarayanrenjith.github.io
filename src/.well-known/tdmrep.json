@@ -1,0 +1,4 @@
+[
+  { "location": "/", "tdm-reservation": 1 },
+  { "location": "/*", "tdm-reservation": 1 }
+]

@@ -27,6 +27,7 @@
 <head>
     <meta charset="UTF-8">
     <script src="/lib/safe-storage.js"></script>
+    <script src="/lib/guard.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <script>
@@ -81,7 +82,11 @@
                     'home';
             if (['home', 'about', 'projects', 'resume', 'links'].indexOf(s) === -1) s = 'home';
             window.__warmSection = s;
-            window.__warmSectionPromise = fetch(W + '?section=' + s).then(function (r) {
+            var g = window.SuryaGuard;
+            var passed = g && typeof g.passWithin === 'function' ? g.passWithin(3000) : Promise.resolve(null);
+            window.__warmSectionPromise = passed.then(function (t) {
+                return fetch(W + '?section=' + s + (t ? '&p=' + encodeURIComponent(t) : ''), { credentials: 'omit' });
+            }).then(function (r) {
                 if (!r.ok) throw new Error('HTTP ' + r.status);
                 return r.text();
             });
@@ -119,91 +124,6 @@
 
     <link rel="stylesheet" href="/vendor/icons.css">
     <script defer src="/lib/icon-svg.js"></script>
-    <script>
-  (function () {
-    var VERIFY_ORIGIN = 'https://surya-verify.vercel.app';
-    var TIMEOUT_MS = 6000;
-
-    function readStore(key) {
-      try { return window.localStorage.getItem(key); } catch (e) { return null; }
-    }
-    function writeStore(key, value) {
-      try { window.localStorage.setItem(key, value); } catch (e) {  }
-    }
-
-    function fetchWithTimeout(url, options) {
-      if (typeof window.fetch !== 'function') return Promise.reject(new Error('no fetch'));
-      var opts = options || {};
-      var controller = null;
-      try {
-        if (typeof AbortController === 'function') {
-          controller = new AbortController();
-          opts.signal = controller.signal;
-        }
-      } catch (e) {}
-      return new Promise(function (resolve, reject) {
-        var settled = false;
-        var timer = setTimeout(function () {
-          if (settled) return;
-          settled = true;
-          if (controller) { try { controller.abort(); } catch (e) {} }
-          reject(new Error('timeout'));
-        }, TIMEOUT_MS);
-        window.fetch(url, opts).then(function (res) {
-          if (settled) return;
-          settled = true;
-          clearTimeout(timer);
-          resolve(res);
-        }, function (err) {
-          if (settled) return;
-          settled = true;
-          clearTimeout(timer);
-          reject(err);
-        });
-      });
-    }
-
-    function fingerprint() {
-      try {
-        return navigator.userAgent + '-' + screen.width + '-' + screen.height +
-               '-' + navigator.language + '-' + window.devicePixelRatio;
-      } catch (e) {
-        return 'unavailable';
-      }
-    }
-
-    var now = Date.now();
-    var lastRefresh = readStore('lastRefresh');
-    var suspicious = !!(lastRefresh && (now - parseInt(lastRefresh, 10) < 2000));
-    writeStore('lastRefresh', String(now));
-
-    fetchWithTimeout(VERIFY_ORIGIN + '/api/verify-user', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fingerprint: fingerprint(), suspicious: suspicious })
-    }).then(function (response) {
-      if (!response.ok) return null;
-      return response.json();
-    }).then(function (data) {
-      if (!data || typeof data !== 'object') return;
-      if (data.suspicious === true || data.verified === false) {
-        window.location.replace('/404');
-      }
-    })['catch'](function () {  });
-
-    fetchWithTimeout(VERIFY_ORIGIN + '/api/verify-proxy', {
-      method: 'GET',
-      mode: 'cors',
-      credentials: 'omit'
-    }).then(function (res) {
-      if (!res.ok) return null;
-      return res.json();
-    }).then(function (data) {
-      if (data === true) window.location.replace('/policy.html');
-    })['catch'](function () {  });
-  })();
-</script>
-
     <script>
     document.addEventListener("DOMContentLoaded", function() {
         const defaultText = "Suryanarayan Renjith";
@@ -2594,7 +2514,9 @@ syncCursorMode();
                   const t0 = performance.now();
                   let response;
                   try {
-                    response = await fetch(endpoint, { credentials: 'omit', mode: 'cors' });
+                    response = await (window.SuryaGuard && typeof window.SuryaGuard.fetch === 'function'
+                      ? window.SuryaGuard.fetch(endpoint, { credentials: 'omit', mode: 'cors' })
+                      : fetch(endpoint, { credentials: 'omit', mode: 'cors' }));
                   } catch (netErr) {
                     append(`${dim(ts())}  ${tag('error')}   release.fetch: network error — ${escLog(netErr.message)}`);
                     notify({
@@ -2657,8 +2579,12 @@ syncCursorMode();
 
                   let urlOk = false;
                   try {
-                    const parsedUrl = new URL(url, window.location.origin);
-                    urlOk = parsedUrl.protocol === 'https:' || parsedUrl.protocol === 'http:';
+                    const parsedUrl = new URL(url);
+                    urlOk = parsedUrl.protocol === 'https:' &&
+                      parsedUrl.hostname === 'github.com' &&
+                      !parsedUrl.username && !parsedUrl.password &&
+                      parsedUrl.pathname.indexOf('/suryanarayanrenjith/suryanarayanrenjith.github.io/releases/') === 0 &&
+                      /^SuryaWebsiteApp\.(exe|apk|AppImage)$/.test(fileName);
                   } catch (_) {}
                   if (!urlOk) {
                     append(`${dim(ts())}  ${tag('error')}   release.resolve: registry returned an invalid download URL`);
@@ -2930,7 +2856,10 @@ syncCursorMode();
                 inflightFetches[section] = warmed;
                 return warmed;
             }
-            const promise = fetch(`${CLOUD_FLARE_WORKER_URL}?section=${encodeURIComponent(section)}`)
+            const guard = window.SuryaGuard;
+            const passed = guard && typeof guard.passWithin === 'function' ? guard.passWithin(3000) : Promise.resolve(null);
+            const promise = passed
+                .then(t => fetch(`${CLOUD_FLARE_WORKER_URL}?section=${encodeURIComponent(section)}${t ? '&p=' + encodeURIComponent(t) : ''}`, { credentials: 'omit' }))
                 .then(response => {
                     if (!response.ok) throw new Error(`HTTP ${response.status}`);
                     return response.text();
@@ -3565,6 +3494,216 @@ syncCursorMode();
         
         showContent('home', 'none');
         updateProgressBar('home');
+    </script>
+
+    <script>
+    (function () {
+        'use strict';
+
+        function byId(id) { return document.getElementById(id); }
+
+        function safeShot(value) {
+            var v = String(value || '');
+            return /^\/assets\/projects\/[A-Za-z0-9/_\-.]+\.(png|jpe?g|webp|gif)$/i.test(v) &&
+                v.indexOf('..') === -1 && v.indexOf('//') === -1 ? v : '';
+        }
+
+        function safeLink(value) {
+            if (!value) return '';
+            try {
+                var u = new URL(value, window.location.origin);
+                return (u.protocol === 'https:' || u.protocol === 'http:') && !u.username && !u.password ? u.href : '';
+            } catch (e) {
+                return '';
+            }
+        }
+
+        function closePreview() {
+            var overlay = byId('p4-preview-overlay');
+            var panel = byId('p4-preview-panel');
+            var image = byId('p4-preview-image');
+            if (!overlay || !panel) return;
+            panel.classList.remove('is-open', 'is-reveal');
+            overlay.classList.remove('is-open');
+            setTimeout(function () {
+                overlay.style.display = 'none';
+                if (image) { image.classList.remove('is-visible'); image.style.display = 'none'; }
+            }, 260);
+        }
+
+        function openPreview(el) {
+            var card = el.closest('.p4-card');
+            var cue = card ? card.querySelector('.p4-inline-cue') : null;
+            var overlay = byId('p4-preview-overlay');
+            var panel = byId('p4-preview-panel');
+            var image = byId('p4-preview-image');
+            var loader = byId('p4-preview-loader');
+            var fallback = byId('p4-preview-fallback');
+            var title = byId('p4-preview-title');
+            var openBtn = byId('p4-preview-open-project');
+            if (!overlay || !panel || !image || !loader) return;
+
+            var screenshotSrc = safeShot(el.getAttribute('data-p4-preview'));
+            var projectTitle = el.getAttribute('data-p4-title') || '';
+            var projectLink = safeLink(el.getAttribute('data-p4-link'));
+            if (!screenshotSrc) return;
+
+            if (title) title.textContent = projectTitle;
+            if (openBtn) {
+                openBtn.href = projectLink || '#';
+                openBtn.style.display = projectLink ? 'inline-flex' : 'none';
+            }
+
+            if (card && card.__p4TypeTimer) clearInterval(card.__p4TypeTimer);
+            if (card && card.__p4CueTimer) clearInterval(card.__p4CueTimer);
+            if (card) card.classList.add('p4-card--arming');
+
+            if (cue) {
+                cue.style.maxHeight = '24px';
+                cue.style.opacity = '1';
+                cue.style.marginTop = '9px';
+                cue.textContent = '';
+            }
+
+            var typeDone = false;
+            var preloadDone = false;
+            var preloadFailed = false;
+            var modalOpen = false;
+            var imageMounted = false;
+
+            function stopCueWait() {
+                if (card && card.__p4CueTimer) {
+                    clearInterval(card.__p4CueTimer);
+                    card.__p4CueTimer = null;
+                }
+            }
+
+            function closeCue(delay) {
+                setTimeout(function () {
+                    stopCueWait();
+                    if (cue) {
+                        cue.style.maxHeight = '0';
+                        cue.style.opacity = '0';
+                        cue.style.marginTop = '0';
+                    }
+                    if (card) card.classList.remove('p4-card--arming');
+                }, delay || 600);
+            }
+
+            function startCueWait() {
+                if (!cue || !card) return;
+                stopCueWait();
+                var dots = 0;
+                card.__p4CueTimer = setInterval(function () {
+                    dots = (dots + 1) % 4;
+                    cue.textContent = 'Preparing reveal' + '.'.repeat(dots);
+                }, 240);
+            }
+
+            function openModalShell() {
+                if (modalOpen) return;
+                modalOpen = true;
+                loader.style.display = 'flex';
+                image.style.display = 'none';
+                image.classList.remove('is-visible');
+                if (fallback) fallback.style.display = 'none';
+                overlay.style.display = 'flex';
+                requestAnimationFrame(function () {
+                    overlay.classList.add('is-open');
+                    panel.classList.add('is-open');
+                    panel.classList.add('is-reveal');
+                    setTimeout(function () { panel.classList.remove('is-reveal'); }, 760);
+                    if (overlay.focus) overlay.focus();
+                });
+            }
+
+            function mountImage() {
+                if (imageMounted) return;
+                imageMounted = true;
+                if (preloadFailed) {
+                    loader.style.display = 'none';
+                    image.style.display = 'none';
+                    if (fallback) fallback.style.display = 'flex';
+                    closeCue(650);
+                    return;
+                }
+                image.onload = function () {
+                    loader.style.display = 'none';
+                    image.style.display = 'block';
+                    requestAnimationFrame(function () { image.classList.add('is-visible'); });
+                    closeCue(650);
+                };
+                image.onerror = function () {
+                    loader.style.display = 'none';
+                    image.style.display = 'none';
+                    if (fallback) fallback.style.display = 'flex';
+                    closeCue(650);
+                };
+                image.src = screenshotSrc;
+                image.alt = projectTitle + ' screenshot';
+                if (image.complete) {
+                    setTimeout(function () { if (image.onload) image.onload(); }, 0);
+                }
+            }
+
+            function maybeReveal() {
+                if (!typeDone) return;
+                openModalShell();
+                if (preloadDone) {
+                    stopCueWait();
+                    mountImage();
+                } else {
+                    startCueWait();
+                }
+            }
+
+            var typeMessage = 'Loading screenshot....';
+            var i = 0;
+            var typeTimer = setInterval(function () {
+                i++;
+                if (cue) cue.textContent = typeMessage.slice(0, i);
+                if (i >= typeMessage.length) {
+                    clearInterval(typeTimer);
+                    typeDone = true;
+                    maybeReveal();
+                }
+            }, 52);
+            if (card) card.__p4TypeTimer = typeTimer;
+
+            var probe = new Image();
+            probe.onload = function () { preloadDone = true; maybeReveal(); };
+            probe.onerror = function () { preloadDone = true; preloadFailed = true; maybeReveal(); };
+            probe.src = screenshotSrc;
+        }
+
+        document.addEventListener('click', function (e) {
+            var target = e.target;
+            if (!target || !target.closest) return;
+            var trigger = target.closest('[data-p4-preview]');
+            if (trigger) {
+                e.preventDefault();
+                openPreview(trigger);
+                return;
+            }
+            if (target.closest('[data-p4-close]')) {
+                e.preventDefault();
+                e.stopPropagation();
+                closePreview();
+                return;
+            }
+            var overlay = byId('p4-preview-overlay');
+            if (overlay && target === overlay) closePreview();
+        });
+
+        document.addEventListener('keydown', function (e) {
+            if (e.key !== 'Escape') return;
+            var overlay = byId('p4-preview-overlay');
+            if (overlay && overlay.contains(e.target)) {
+                e.preventDefault();
+                closePreview();
+            }
+        });
+    })();
     </script>
     
     <div id="music-popup">
@@ -7162,8 +7301,11 @@ function preferCanvasFallback() {
   var FILE_LINKS_URL = 'https://surya-api.vercel.app/api/fileLinks';
   var fileLinksFetch = null;
   function fetchFileLinks() {
-    return fetch(FILE_LINKS_URL)
-      .then(function (r) { return r.json(); })
+    var send = window.SuryaGuard && typeof window.SuryaGuard.fetch === 'function'
+      ? window.SuryaGuard.fetch
+      : function (u) { return fetch(u, { credentials: 'omit' }); };
+    return send(FILE_LINKS_URL)
+      .then(function (r) { return r.ok ? r.json() : {}; })
       .then(function (d) {
         if (d && typeof d === 'object' && !d.error) fileLinks = d;
         return fileLinks;
@@ -7180,6 +7322,17 @@ function preferCanvasFallback() {
       fileLinksFetch = fetchFileLinks().then(function (links) { fileLinksFetch = null; return links; });
     }
     return fileLinksFetch;
+  }
+
+  function safeExternalUrl(value) {
+    if (typeof value !== 'string' || value.length > 2048) return null;
+    try {
+      var u = new URL(value, window.location.origin);
+      if (u.protocol !== 'https:' || u.username || u.password) return null;
+      return u.href;
+    } catch (e) {
+      return null;
+    }
   }
 
   function htmlResult(html, className) { return { kind:'html', html:html, className:className || '' }; }
@@ -7968,13 +8121,14 @@ function preferCanvasFallback() {
     if (!args.length) return fail('open: missing operand');
     var name = args[0];
     await ensureFileLinks();
-    var url = fileLinks[name];
+    var url = safeExternalUrl(Object.prototype.hasOwnProperty.call(fileLinks, name) ? fileLinks[name] : null);
     if (url) { window.open(url, '_blank', 'noopener,noreferrer'); return 'Opening ' + name + '...'; }
     var p = _resolve(name);
     if (_exists(p) && _isFile(p)) {
       var section = extractSectionFromScript(vfs[p].data);
       if (section) {
-        var sectionUrl = fileLinks[section] || routeMap[section];
+        var sectionUrl = safeExternalUrl(Object.prototype.hasOwnProperty.call(fileLinks, section) ? fileLinks[section] : null) ||
+          (Object.prototype.hasOwnProperty.call(routeMap, section) ? routeMap[section] : null);
         if (sectionUrl) { window.open(sectionUrl, '_blank', 'noopener,noreferrer'); return 'Opening ' + section + '...'; }
       }
     }

@@ -3,6 +3,8 @@ import { viteStaticCopy } from 'vite-plugin-static-copy';
 import { minify as htmlMinify } from 'html-minifier-terser';
 import { transform as esbuildTransform } from 'esbuild';
 import { promises as fsp } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { runInNewContext } from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve, join, relative } from 'node:path';
 
@@ -187,75 +189,144 @@ const GA = ['https://www.googletagmanager.com'];
 const GA_CONNECT = [
     'https://www.google-analytics.com',
     'https://*.google-analytics.com',
+    'https://analytics.google.com',
     'https://*.analytics.google.com',
     'https://www.googletagmanager.com'
 ];
 
-const CSP_CONNECT = {
-    'index.html': [
-        'https://pages.surya-ops.workers.dev',
-        'https://surya-verify.vercel.app',
-        'https://uptime.surya-ops.workers.dev',
-        'https://surya-api.vercel.app'
-    ],
-    '404.html': [],
-    'policy.html': ['https://surya-verify.vercel.app'],
-    'Goto/index.html': [
-        'https://surya-verify.vercel.app',
-        'https://surya-api.vercel.app'
-    ],
-    'Game/index.html': [],
-    'Matrix/index.html': ['https://surya-verify.vercel.app'],
-    'curl/index.html': []
+const VERIFY = 'https://surya-verify.vercel.app';
+const API = 'https://surya-api.vercel.app';
+const MODEL = 'https://model.surya-ops.workers.dev';
+const RECAPTCHA = ['https://www.google.com/recaptcha/', 'https://www.gstatic.com/recaptcha/'];
+
+const CSP_PAGES = {
+    'index.html': {
+        connect: ['https://pages.surya-ops.workers.dev', VERIFY, 'https://uptime.surya-ops.workers.dev', API]
+    },
+    '404.html': { connect: [] },
+    'policy.html': { connect: [VERIFY] },
+    'Goto/index.html': { connect: [VERIFY, API] },
+    'Game/index.html': { connect: [] },
+    'Matrix/index.html': { connect: [VERIFY] },
+    'curl/index.html': { connect: [] },
+    'Contact/index.html': {
+        connect: [VERIFY, MODEL, 'https://disposable.debounce.io']
+    },
+    'Resume/index.html': {
+        connect: [
+            API, VERIFY, MODEL, 'https://img.surya-ops.workers.dev', 'https://disposable.debounce.io',
+            'https://identitytoolkit.googleapis.com', 'https://securetoken.googleapis.com',
+            'https://firestore.googleapis.com', 'https://content-firebaseappcheck.googleapis.com',
+            'https://www.google.com/recaptcha/'
+        ],
+        scripts: RECAPTCHA,
+        frames: ['blob:', 'https://surya-is-a-dev.firebaseapp.com', 'https://www.google.com/recaptcha/', 'https://recaptcha.google.com/recaptcha/'],
+        objects: "blob:"
+    }
 };
 
-function buildCsp(pageKey) {
-    const connect = ["'self'"]
-        .concat(CSP_CONNECT[pageKey] || [])
-        .concat(GA_CONNECT);
+const INLINE_SCRIPT_RE = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
+const CSP_META_RE = /<meta\s+http-equiv=["']Content-Security-Policy["'][^>]*>/gi;
+const INLINE_HANDLER_RE = /<[a-z][^>]*\son[a-z]+\s*=/i;
 
+function inlineScriptHashes(html) {
+    const hashes = new Set();
+    for (const m of html.matchAll(INLINE_SCRIPT_RE)) {
+        const attrs = m[1];
+        if (/\bsrc\s*=/i.test(attrs)) continue;
+        const type = (attrs.match(/\btype\s*=\s*["']?([^"'\s>]+)/i) || [])[1];
+        if (type && /json/i.test(type)) continue;
+        const text = m[2].replace(/\r\n?/g, '\n');
+        hashes.add(`'sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}'`);
+    }
+    return [...hashes];
+}
+
+async function speculationRulesHash() {
+    const code = await fsp.readFile(resolve(SRC_DIR, 'lib', 'instant-nav.js'), 'utf8');
+    let captured = null;
+    const sandbox = {
+        navigator: {},
+        location: { origin: 'https://surya.is-a.dev', pathname: '/', search: '' },
+        window: { matchMedia: () => ({ matches: false }) },
+        HTMLScriptElement: { supports: (kind) => kind === 'speculationrules' },
+        document: {
+            head: { appendChild(node) { if (node && node.type === 'speculationrules') captured = node.textContent; } },
+            createElement: () => ({}),
+            addEventListener() {}
+        }
+    };
+    runInNewContext(code, sandbox, { timeout: 1000 });
+    if (typeof captured !== 'string' || !captured.startsWith('{')) {
+        throw new Error('could not derive the speculation rules text from lib/instant-nav.js');
+    }
+    return `'sha256-${createHash('sha256').update(captured, 'utf8').digest('base64')}'`;
+}
+
+function buildCsp(spec, hashes) {
+    const connect = ["'self'"].concat(spec.connect || [], GA_CONNECT);
+    const scripts = ["'self'", "'unsafe-inline'", "'inline-speculation-rules'"]
+        .concat(hashes, GA, spec.scripts || []);
     return [
         "default-src 'self'",
-        `script-src 'self' 'unsafe-inline' ${GA.join(' ')}`,
+        `script-src ${scripts.join(' ')}`,
+        `script-src-attr ${spec.attrs || "'none'"}`,
         "style-src 'self' 'unsafe-inline'",
         `img-src 'self' data: blob: ${GA_CONNECT.join(' ')}`,
         "font-src 'self'",
         "media-src 'self'",
         `connect-src ${connect.join(' ')}`,
-        "object-src 'none'",
-        "frame-src 'none'",
+        `object-src ${spec.objects || "'none'"}`,
+        `frame-src ${(spec.frames || ["'none'"]).join(' ')}`,
         "worker-src 'self' blob:",
         "manifest-src 'self'",
-        "base-uri 'self'",
+        "base-uri 'none'",
         "form-action 'self'",
         'upgrade-insecure-requests'
     ].join('; ');
 }
 
-const cspPlugin = () => ({
-    name: 'sr-csp',
+const cspFinalizePlugin = () => ({
+    name: 'sr-csp-finalize',
     apply: 'build',
     enforce: 'post',
-    transformIndexHtml: {
-        order: 'post',
-        handler(html, ctx) {
-            const key = String(ctx?.path || ctx?.filename || '')
-                .replace(/\\/g, '/')
-                .replace(/^.*\/src\//, '')
-                .replace(/^\//, '');
-            const pageKey = Object.keys(CSP_CONNECT).find((k) => key.endsWith(k));
-            if (!pageKey) return html;
-
-            const tag =
-                `<meta http-equiv="Content-Security-Policy" content="${buildCsp(pageKey)}">`;
-
-            if (/<meta\s+http-equiv=["']Content-Security-Policy/i.test(html)) return html;
-
-            const charset = html.match(/<meta[^>]*\bcharset\b[^>]*>/i);
-            if (charset) {
-                return html.replace(charset[0], `${charset[0]}${tag}`);
+    async closeBundle() {
+        const problems = [];
+        const rulesHash = await speculationRulesHash();
+        for (const [page, spec] of Object.entries(CSP_PAGES)) {
+            const file = join(DIST_DIR, page);
+            let html;
+            try {
+                html = await fsp.readFile(file, 'utf8');
+            } catch {
+                problems.push(`${page}: missing from dist`);
+                continue;
             }
-            return html.replace(/<head(\s[^>]*)?>/i, (m) => `${m}${tag}`);
+            html = html.replace(CSP_META_RE, '');
+            if (!spec.attrs && INLINE_HANDLER_RE.test(html.replace(INLINE_SCRIPT_RE, ''))) {
+                problems.push(`${page}: inline event handler attribute found (blocked by script-src-attr 'none')`);
+            }
+            if (/\bhref\s*=\s*["']\s*javascript:/i.test(html)) {
+                problems.push(`${page}: javascript: URL found`);
+            }
+            const hashes = inlineScriptHashes(html);
+            if (html.includes('/lib/instant-nav.js')) hashes.push(rulesHash);
+            const tag = `<meta http-equiv="Content-Security-Policy" content="${buildCsp(spec, hashes)}">`;
+            const anchor = html.match(/<meta[^>]*\bcharset\b[^>]*>/i) || html.match(/<head\b[^>]*>/i);
+            if (!anchor) {
+                problems.push(`${page}: no charset meta or head element to anchor the policy`);
+                continue;
+            }
+            html = html.replace(anchor[0], `${anchor[0]}${tag}`);
+            const firstScript = html.search(/<script\b/i);
+            if (firstScript !== -1 && firstScript < html.indexOf(tag)) {
+                problems.push(`${page}: a script precedes the policy`);
+            }
+            await fsp.writeFile(file, html, 'utf8');
+            console.log(`  ${'csp'.padEnd(6)} ${page.padEnd(22)} ${String(hashes.length).padStart(3)} inline script hash(es)`);
+        }
+        if (problems.length) {
+            throw new Error('Content-Security-Policy finalisation failed:\n  ' + problems.join('\n  '));
         }
     }
 });
@@ -341,6 +412,7 @@ export default defineConfig(({ command }) => {
                 { src: 'CNAME',              dest: '.' },
                 { src: '.nojekyll',          dest: '.' },
                 { src: 'robots.txt',         dest: '.' },
+                { src: '.well-known',        dest: '.' },
                 { src: 'assets',             dest: '.' },
                 { src: 'Contact',            dest: '.' },
                 { src: 'Resume',             dest: '.' },
@@ -351,8 +423,8 @@ export default defineConfig(({ command }) => {
 
         protectPublicScriptsPlugin(),
         htmlMinifyPlugin(),
-        cspPlugin(),
-        verbatimCssMinifyPlugin()
+        verbatimCssMinifyPlugin(),
+        cspFinalizePlugin()
     ]
     };
 });

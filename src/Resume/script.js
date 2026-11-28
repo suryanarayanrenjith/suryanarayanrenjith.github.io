@@ -1,9 +1,38 @@
 let auth;
 let firestore;
 
+function apiFetch(url, init) {
+  if (window.SuryaGuard && typeof window.SuryaGuard.fetch === 'function') {
+    return window.SuryaGuard.fetch(url, init);
+  }
+  return fetch(url, Object.assign({ credentials: 'omit' }, init || {}));
+}
+
+async function authHeader() {
+  const user = auth && auth.currentUser;
+  if (!user) return {};
+  try {
+    return { Authorization: 'Bearer ' + await user.getIdToken() };
+  } catch (e) {
+    return {};
+  }
+}
+
+function notifyOwner(path, payload) {
+  authHeader().then((headers) => {
+    if (!headers.Authorization) return;
+    return fetch('https://surya-verify.vercel.app/api/' + path, {
+      method: 'POST',
+      credentials: 'omit',
+      headers: Object.assign({ 'Content-Type': 'application/json' }, headers),
+      body: JSON.stringify(payload || {})
+    });
+  }).catch(() => {});
+}
+
 async function initializeFirebase() {
   try {
-    const response = await fetch("https://surya-api.vercel.app/api/config");
+    const response = await apiFetch("https://surya-api.vercel.app/api/config");
     if (!response.ok) {
       throw new Error(`Failed to fetch Config`);
     }
@@ -293,16 +322,23 @@ function solveCaptcha() {
       captchaError.textContent = "";
       captchaInput.value = "";
       const loader = startLoader(refreshBtn);
-      fetch("https://surya-api.vercel.app/api/captcha")
+      apiFetch("https://surya-api.vercel.app/api/captcha")
         .then(res => {
           if (res.status === 429) {
             throw new Error("Too many refresh requests. Please wait a moment.");
+          }
+          if (!res.ok) {
+            throw new Error("Could not load a captcha. Please reload the page.");
           }
           return res.json();
         })
         .then(data => {
           loader.stop();
-          captchaImage.src = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(data.image)));
+          if (data && typeof data.png === "string" && data.png.indexOf("data:image/png;base64,") === 0) {
+            captchaImage.src = data.png;
+          } else {
+            captchaImage.src = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(data.image)));
+          }
           captchaToken = data.token;
         })
         .catch(err => {
@@ -335,7 +371,7 @@ function solveCaptcha() {
         return;
       }
 
-      fetch("https://surya-api.vercel.app/api/verify-captcha", {
+      apiFetch("https://surya-api.vercel.app/api/verify-captcha", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token: captchaToken, answer })
@@ -351,7 +387,9 @@ function solveCaptcha() {
             modal.style.display = "none";
             resolve();
           } else {
-            captchaError.textContent = data.error || "Incorrect captcha. Please try again.";
+            const message = data.error || "Incorrect captcha. Please try again.";
+            if (data.refresh) loadCaptcha();
+            captchaError.textContent = message;
           }
         })
         .catch(err => {
@@ -434,21 +472,7 @@ signupSubmitBtn.addEventListener('click', async () => {
   try {
     const userCredential = await auth.createUserWithEmailAndPassword(email, password);
     await userCredential.user.sendEmailVerification();
-    (async () => {
-      const now = new Date();
-      const payload = {
-        email,
-        signupTime: now.toLocaleTimeString(),
-        timestamp: now.toISOString().split('T')[0]
-      };
-      try {
-        await fetch('https://surya-verify.vercel.app/api/notify', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-      } catch (notifyErr) {}
-    })();
+    notifyOwner('notify', { signupTime: true });
     loader.stop();
     showMessage(signupMessageEl, 'Sign-up successful! Please check your email for a verification link. Once verified, please log in.', 'green');
     setTimeout(() => {
@@ -517,24 +541,7 @@ signinSubmitBtn.addEventListener('click', async () => {
       return;
     }
     
-    (async () => {
-      const now = new Date();
-      const payload = {
-        email: user.email,
-        loginTime: now.toLocaleTimeString(),
-        timestamp: now.toISOString().split('T')[0]
-      };
-      
-      try {
-        await fetch('https://surya-verify.vercel.app/api/notify', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify(payload)
-        });
-      } catch (notifyErr) {}
-    })();
+    notifyOwner('notify', { loginTime: true });
     
     loader.stop();
     switchView(signinContainer, decryptionContainer);
@@ -645,7 +652,10 @@ decryptBtn.addEventListener('click', async () => {
     const { salt, iv } = await fetchEncryptionKeys();
 
     overlay.update('Downloading encrypted resume...');
-    const response = await fetch("https://surya-api.vercel.app/api/cvEnc");
+    const response = await apiFetch("https://surya-api.vercel.app/api/cvEnc", { headers: await authHeader() });
+    if (response.status === 401) throw new Error("Your session expired. Please sign in again.");
+    if (response.status === 403) throw new Error("Please verify your email before viewing the resume.");
+    if (response.status === 429) throw new Error("Too many attempts. Please wait a few minutes.");
     if (!response.ok) throw new Error("Failed to load the resume file.");
     const encryptedData = await response.arrayBuffer();
 
@@ -657,11 +667,7 @@ decryptBtn.addEventListener('click', async () => {
     const url = URL.createObjectURL(blob);
     document.getElementById('resume-frame').src = url;
 
-    fetch('https://surya-verify.vercel.app/api/notify-view', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({})
-    }).catch(function(){});
+    notifyOwner('notify-view', {});
 
     overlay.hide();
     loader.stop();
@@ -671,6 +677,10 @@ decryptBtn.addEventListener('click', async () => {
     loader.stop();
     showMessage(decryptionMessageEl, error.message, 'red');
   }
+});
+
+document.querySelectorAll('#signup-container form, #signin-container form').forEach(function(form) {
+  form.addEventListener('submit', function(e) { e.preventDefault(); });
 });
 
 document.querySelectorAll('.show-password').forEach(function(link) {

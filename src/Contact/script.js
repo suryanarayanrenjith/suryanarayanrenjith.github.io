@@ -576,8 +576,12 @@ async function verifyEmailDisposable(email) {
 }
 
 async function submitContactSignal(payload) {
-    const response = await fetch(CONTACT_API_URL, {
+    const send = window.SuryaGuard && typeof window.SuryaGuard.fetch === "function"
+        ? window.SuryaGuard.fetch
+        : fetch;
+    const response = await send(CONTACT_API_URL, {
         method: "POST",
+        credentials: "omit",
         headers: {
             "Content-Type": "application/json"
         },
