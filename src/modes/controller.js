@@ -20,9 +20,9 @@ let returnTo = null;
 let hudShown = false;
 let savedItemStyles = null;
 let pendingRestore = null;
-let warmEl = null;
+let primedTrack = null;
 const birthState = { v: 1 };
-const siteMusic = { wasPlaying: false, volume: 1, raf: 0 };
+const siteMusic = { wasPlaying: false, volume: 1, raf: 0, fading: false };
 
 const reduced = (() => {
   try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; }
@@ -96,14 +96,19 @@ function settleBirth() {
 
 function tweenVolume(a, to, ms, done) {
   cancelAnimationFrame(siteMusic.raf);
+  siteMusic.fading = true;
   let from = 1;
   try { from = a.volume; } catch (_) {}
   const t0 = performance.now();
   const step = (now) => {
     const k = Math.min(1, (now - t0) / Math.max(1, ms));
     try { a.volume = Math.max(0, Math.min(1, from + (to - from) * k)); } catch (_) {}
-    if (k < 1) siteMusic.raf = requestAnimationFrame(step);
-    else if (done) done();
+    if (k < 1) {
+      siteMusic.raf = requestAnimationFrame(step);
+      return;
+    }
+    siteMusic.fading = false;
+    if (done) done();
   };
   siteMusic.raf = requestAnimationFrame(step);
 }
@@ -111,7 +116,7 @@ function tweenVolume(a, to, ms, done) {
 function siteMusicOut(ms) {
   const a = window.__bgAudio;
   if (!a || a.paused) return;
-  if (!siteMusic.wasPlaying) {
+  if (!siteMusic.wasPlaying && !siteMusic.fading) {
     try { siteMusic.volume = a.volume > 0.05 ? a.volume : 1; } catch (_) { siteMusic.volume = 1; }
   }
   siteMusic.wasPlaying = true;
@@ -165,16 +170,28 @@ function ensureModeFonts() {
   }
 }
 
-function warmTrack() {
-  if (warmEl) return;
+function primeTrack() {
+  if (primedTrack) return;
   try {
-    warmEl = new Audio();
-    warmEl.preload = 'auto';
-    warmEl.src = ZENITH_TRACK;
-    warmEl.load();
+    const el = new Audio();
+    el.preload = 'auto';
+    el.loop = true;
+    el.src = ZENITH_TRACK;
+    el.volume = 0;
+    const started = el.play();
+    if (started && typeof started.catch === 'function') started.catch(() => {});
+    primedTrack = el;
   } catch (_) {
-    warmEl = null;
+    primedTrack = null;
   }
+}
+
+function releaseTrack() {
+  if (!primedTrack) return;
+  const el = primedTrack;
+  primedTrack = null;
+  try { el.pause(); } catch (_) {}
+  try { el.removeAttribute('src'); el.load(); } catch (_) {}
 }
 
 function closeOverlays() {
@@ -443,6 +460,12 @@ function decode(spans, staggerMs, resolveMs, alphabet) {
   return () => timers.forEach((t) => { clearTimeout(t); clearInterval(t); });
 }
 
+const CORNER_EDGE_INSET = 26;
+const CORNER_EDGE_SIZE = 64;
+const CORNER_FRAME_SIZE = 22;
+const CORNER_STAR_HALF = 20;
+const CORNER_STAR_SIZE = 9;
+
 function buildStage(initials, name, opts) {
   const o = opts || {};
   const stage = document.createElement('div');
@@ -451,11 +474,11 @@ function buildStage(initials, name, opts) {
   stage.innerHTML =
     '<div class="launch-veil"></div>' +
     '<div class="launch-rays"></div>' +
-    '<div class="launch-frame preloader-inner">' +
     '<div class="preloader-corner preloader-corner-tl"></div>' +
     '<div class="preloader-corner preloader-corner-tr"></div>' +
     '<div class="preloader-corner preloader-corner-bl"></div>' +
     '<div class="preloader-corner preloader-corner-br"></div>' +
+    '<div class="launch-frame preloader-inner">' +
     '<div class="preloader-line preloader-line-top"></div>' +
     '<div class="preloader-initials"><span class="preloader-letter-s"></span><span class="preloader-divider-line"></span><span class="preloader-letter-r"></span></div>' +
     '<div class="preloader-fullname launch-name"></div>' +
@@ -489,41 +512,139 @@ function buildStage(initials, name, opts) {
   return { stage, letters, pct: stage.querySelector('.preloader-progress-pct') };
 }
 
+function cornerEls(st) {
+  return ['tl', 'tr', 'bl', 'br'].map((k) => st.stage.querySelector('.preloader-corner-' + k)).filter(Boolean);
+}
+
+function cornerBoxes(rect, size) {
+  const s = Math.max(0, size);
+  return [
+    { left: rect.x, top: rect.y, width: s, height: s },
+    { left: rect.x + rect.w - s, top: rect.y, width: s, height: s },
+    { left: rect.x, top: rect.y + rect.h - s, width: s, height: s },
+    { left: rect.x + rect.w - s, top: rect.y + rect.h - s, width: s, height: s }
+  ];
+}
+
+function edgeRect() {
+  const inset = Math.min(CORNER_EDGE_INSET, Math.round(Math.min(window.innerWidth, window.innerHeight) * 0.05));
+  return { x: inset, y: inset, w: window.innerWidth - inset * 2, h: window.innerHeight - inset * 2 };
+}
+
+function frameRect(st) {
+  const f = st.stage.querySelector('.launch-frame');
+  const w = Math.max(f.offsetWidth, 180);
+  const h = f.offsetHeight;
+  const cx = f.offsetLeft + f.offsetWidth / 2;
+  const cy = f.offsetTop + h / 2;
+  const padX = Math.min(44, window.innerWidth * 0.07);
+  const padY = Math.min(32, window.innerHeight * 0.05);
+  return { x: cx - w / 2 - padX, y: cy - h / 2 - padY, w: w + padX * 2, h: h + padY * 2 };
+}
+
+function pointRect(p, half) {
+  return { x: p.x - half, y: p.y - half, w: half * 2, h: half * 2 };
+}
+
+function setCorners(st, rect, size, opacity) {
+  const boxes = cornerBoxes(rect, size);
+  cornerEls(st).forEach((el, i) => {
+    el.style.left = boxes[i].left + 'px';
+    el.style.top = boxes[i].top + 'px';
+    el.style.width = boxes[i].width + 'px';
+    el.style.height = boxes[i].height + 'px';
+    el.style.opacity = String(opacity);
+  });
+}
+
+function tweenCorners(tl, st, rect, size, vars, at, stagger) {
+  const boxes = cornerBoxes(rect, size);
+  cornerEls(st).forEach((el, i) => {
+    tl.to(el, Object.assign({}, boxes[i], vars), at + i * (stagger || 0));
+  });
+}
+
+function glyphsOf(st) {
+  const s = st.stage;
+  return [s.querySelector('.preloader-letter-s'), s.querySelector('.preloader-letter-r')]
+    .concat(st.letters)
+    .filter((el) => el && (el.textContent || '').trim());
+}
+
+function centerOf(el) {
+  const r = el.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+}
+
+function timelineDone(tl) {
+  return new Promise((resolve) => tl.eventCallback('onComplete', resolve));
+}
+
 function popFrame(st) {
-  const A = animeLib();
+  const g = gsapLib();
   const { stage, letters } = st;
   stage.classList.add('is-on');
-  if (!A || reduced) {
+  if (!g || reduced) {
     stage.classList.add('is-static');
+    setCorners(st, frameRect(st), CORNER_FRAME_SIZE, 1);
     return { finished: Promise.resolve(), stopDecode: () => {} };
   }
+  const q = (s) => stage.querySelector(s);
+  const qa = (s) => stage.querySelectorAll(s);
   let stopDecode = () => {};
-  const tl = A.timeline({ easing: 'easeOutExpo' });
-  tl.add({ targets: stage.querySelector('.launch-veil'), opacity: [0, 1], duration: 420, easing: 'easeOutQuad' }, 0);
-  tl.add({ targets: stage.querySelector('.launch-frame'), scale: [1.55, 1], opacity: [0, 1], filter: ['blur(14px)', 'blur(0px)'], duration: 720 }, 0);
-  tl.add({ targets: stage.querySelectorAll('.preloader-corner'), width: [0, 34], height: [0, 34], opacity: [0, 1], duration: 900, easing: 'easeOutElastic(1, .55)', delay: A.stagger(70) }, 40);
-  tl.add({ targets: stage.querySelectorAll('.preloader-particle'), opacity: [0, () => 0.12 + Math.random() * 0.4], translateX: () => A.random(-110, 110), translateY: () => A.random(-110, 110), scale: [0, () => 0.5 + Math.random() * 1.6], duration: 1100, delay: A.stagger(25, { from: 'center' }) }, 60);
-  tl.add({ targets: stage.querySelectorAll('.preloader-line-top, .preloader-line-bottom'), width: [0, 180], opacity: [0, 1], duration: 700, easing: 'easeInOutQuart' }, 120);
-  tl.add({ targets: stage.querySelector('.preloader-letter-s'), opacity: [0, 1], translateY: [60, 0], duration: 800 }, 240);
-  tl.add({ targets: stage.querySelector('.preloader-divider-line'), height: [0, 56], opacity: [0, 0.3], duration: 600, easing: 'easeInOutQuart' }, 340);
-  tl.add({ targets: stage.querySelector('.preloader-letter-r'), opacity: [0, 1], translateY: [-60, 0], duration: 800 }, 420);
-  tl.add({ targets: stage.querySelector('.launch-name'), opacity: [0, 1], duration: 60 }, 560);
-  tl.add({
-    targets: letters,
-    opacity: [0, 1],
-    duration: 120,
-    delay: A.stagger(16),
-    begin() { stopDecode = decode(letters, 24, 620, DECODE); }
-  }, 580);
-  tl.add({ targets: stage.querySelector('.preloader-rule'), width: [0, 96], opacity: [0, 1], duration: 520, easing: 'easeInOutQuart' }, 760);
-  tl.add({ targets: stage.querySelector('.preloader-progress'), opacity: [0, 1], translateY: [10, 0], duration: 420 }, 700);
-  tl.add({ targets: stage.querySelector('.preloader-initials'), opacity: [1, 0.25, 1, 0.5, 1], translateX: [0, -5, 4, -1, 0], duration: 260, easing: 'easeInOutQuad' }, 1180);
-  const g = gsapLib();
-  const scan = stage.querySelector('.launch-scan');
-  if (g && scan) {
-    g.fromTo(scan, { yPercent: -120, opacity: 0 }, { yPercent: 620, opacity: 1, duration: 1.1, ease: 'power2.inOut', delay: 0.32, onComplete() { g.set(scan, { opacity: 0 }); } });
+  const edge = edgeRect();
+  const frame = frameRect(st);
+  setCorners(st, edge, 0, 0);
+  const tl = g.timeline();
+  tl.to(q('.launch-veil'), { opacity: 1, duration: 0.45, ease: 'power2.out' }, 0);
+  tweenCorners(tl, st, edge, CORNER_EDGE_SIZE, { opacity: 1, duration: 0.5, ease: 'expo.out' }, 0.02, 0.05);
+  tweenCorners(tl, st, frame, CORNER_FRAME_SIZE, { duration: 1, ease: 'expo.inOut' }, 0.72, 0.035);
+  tl.fromTo(q('.launch-frame'), { opacity: 0, scale: 1.12, filter: 'blur(10px)' }, { opacity: 1, scale: 1, filter: 'blur(0px)', duration: 0.95, ease: 'expo.out' }, 0.78);
+  tl.fromTo(qa('.preloader-particle'),
+    { opacity: 0, scale: 0, x: 0, y: 0 },
+    {
+      opacity: () => 0.12 + Math.random() * 0.4,
+      scale: () => 0.5 + Math.random() * 1.6,
+      x: () => (Math.random() - 0.5) * 220,
+      y: () => (Math.random() - 0.5) * 220,
+      duration: 1.1,
+      ease: 'expo.out',
+      stagger: { each: 0.022, from: 'center' }
+    }, 0.86);
+  tl.fromTo(qa('.preloader-line-top, .preloader-line-bottom'), { width: 0, opacity: 0 }, { width: 180, opacity: 1, duration: 0.7, ease: 'power3.inOut' }, 0.92);
+  tl.fromTo(q('.preloader-letter-s'), { opacity: 0, y: 60 }, { opacity: 1, y: 0, duration: 0.8, ease: 'expo.out' }, 0.98);
+  tl.fromTo(q('.preloader-divider-line'), { height: 0, opacity: 0 }, { height: 56, opacity: 0.3, duration: 0.6, ease: 'power3.inOut' }, 1.06);
+  tl.fromTo(q('.preloader-letter-r'), { opacity: 0, y: -60 }, { opacity: 1, y: 0, duration: 0.8, ease: 'expo.out' }, 1.14);
+  tl.set(q('.launch-name'), { opacity: 1 }, 1.22);
+  if (letters.length) {
+    tl.fromTo(letters, { opacity: 0 }, {
+      opacity: 1,
+      duration: 0.12,
+      stagger: 0.016,
+      onStart() { stopDecode = decode(letters, 24, 620, DECODE); }
+    }, 1.24);
   }
-  return { finished: tl.finished, stopDecode: () => stopDecode() };
+  tl.fromTo(q('.preloader-progress'), { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.42, ease: 'expo.out' }, 1.3);
+  tl.fromTo(q('.preloader-rule'), { width: 0, opacity: 0 }, { width: 96, opacity: 1, duration: 0.5, ease: 'power3.inOut' }, 1.36);
+  tl.to(q('.preloader-initials'), {
+    keyframes: [
+      { x: -5, opacity: 0.3, duration: 0.05 },
+      { x: 4, opacity: 1, duration: 0.05 },
+      { x: -1, opacity: 0.6, duration: 0.05 },
+      { x: 0, opacity: 1, duration: 0.08 }
+    ]
+  }, 1.78);
+  const scan = q('.launch-scan');
+  if (scan) {
+    tl.fromTo(scan, { yPercent: -120, opacity: 0 }, {
+      yPercent: 620,
+      opacity: 1,
+      duration: 1.1,
+      ease: 'power2.inOut',
+      onComplete() { g.set(scan, { opacity: 0 }); }
+    }, 0.9);
+  }
+  return { finished: timelineDone(tl), stopDecode: () => stopDecode() };
 }
 
 function runProgress(el, getTarget) {
@@ -571,57 +692,88 @@ function shockwave(st) {
 }
 
 async function collapseToCore(st, onPeak, target) {
-  const A = animeLib();
+  const g = gsapLib();
   const { stage } = st;
   const c = target && isFinite(target.x) && isFinite(target.y) ? { x: target.x, y: target.y } : center();
   placeCore(st, c.x, c.y);
-  if (!A || reduced) {
+  if (!g || reduced) {
     stage.classList.add('is-core');
     if (onPeak) await onPeak();
     return;
   }
-  const corners = stage.querySelectorAll('.preloader-corner');
-  const tl = A.timeline({ easing: 'easeInExpo' });
-  tl.add({ targets: stage.querySelectorAll('.preloader-initials, .launch-name, .preloader-progress, .preloader-rule'), scaleY: [1, 0.04], opacity: [1, 0], duration: 360 }, 0);
-  tl.add({ targets: stage.querySelectorAll('.preloader-line'), width: 0, opacity: 0, duration: 340 }, 40);
-  tl.add({ targets: stage.querySelectorAll('.preloader-particle'), translateX: 0, translateY: 0, left: '50%', top: '50%', opacity: [null, 0.9], scale: 0.4, duration: 420, delay: A.stagger(8) }, 0);
-  corners.forEach((corner) => {
-    const r = corner.getBoundingClientRect();
-    tl.add({ targets: corner, translateX: c.x - (r.left + r.width / 2), translateY: c.y - (r.top + r.height / 2), width: 14, height: 14, duration: 520, easing: 'easeInOutExpo' }, 60);
+  const q = (s) => stage.querySelector(s);
+  const qa = (s) => stage.querySelectorAll(s);
+  stage.classList.add('is-morphing', 'is-charging');
+  const tl = g.timeline();
+  tl.to(qa('.preloader-line, .preloader-rule'), { scaleX: 0, opacity: 0, duration: 0.42, ease: 'power3.in' }, 0);
+  tl.to(q('.preloader-divider-line'), { scaleY: 0, opacity: 0, duration: 0.36, ease: 'power3.in' }, 0);
+  tl.to(q('.preloader-progress'), { opacity: 0, y: -8, duration: 0.3, ease: 'power2.in' }, 0);
+
+  const glyphs = glyphsOf(st);
+  const names = glyphs.length - 2;
+  const mid = (names - 1) / 2;
+  glyphs.forEach((el, i) => {
+    const p = centerOf(el);
+    const initial = i < 2;
+    const spread = names > 1 && !initial ? Math.abs(i - 2 - mid) / mid : 1;
+    const at = initial ? 0.2 : 0.03 + (1 - spread) * 0.22;
+    const travel = initial ? 0.66 : 0.6;
+    tl.to(el, { x: '+=' + (c.x - p.x), y: '+=' + (c.y - p.y), scale: 0.06, duration: travel, ease: 'power3.in' }, at);
+    tl.to(el, { opacity: 0, duration: 0.14, ease: 'power1.in' }, at + travel - 0.12);
   });
-  tl.add({ targets: corners, opacity: 0, scale: 0.2, duration: 160 }, 560);
-  tl.add({ targets: stage.querySelector('.launch-core'), opacity: [0, 1], scale: [0, 1], duration: 380, easing: 'easeOutBack' }, 420);
-  tl.add({ targets: stage.querySelectorAll('.core-ring'), scale: [0.2, 1], opacity: [0, 0.9], duration: 520, easing: 'easeOutExpo', delay: A.stagger(90) }, 460);
-  tl.add({ targets: stage.querySelector('.launch-flash'), opacity: [0, 0.92, 0], duration: 700, easing: 'easeOutQuad' }, 600);
-  tl.add({ targets: stage.querySelector('.launch-veil'), opacity: 0, duration: 900, easing: 'easeInOutQuad' }, 700);
-  await wait(650);
+
+  qa('.preloader-particle').forEach((el) => {
+    const p = centerOf(el);
+    const at = Math.random() * 0.14;
+    tl.to(el, { x: '+=' + (c.x - p.x), y: '+=' + (c.y - p.y), scale: 0.3, opacity: 0.95, duration: 0.56, ease: 'power3.in' }, at);
+    tl.to(el, { opacity: 0, duration: 0.1 }, at + 0.5);
+  });
+
+  tweenCorners(tl, st, pointRect(c, CORNER_STAR_HALF), CORNER_STAR_SIZE, { duration: 0.7, ease: 'expo.inOut' }, 0.06, 0.02);
+  tl.to(cornerEls(st), { opacity: 0, duration: 0.22, ease: 'power2.in' }, 0.8);
+
+  tl.fromTo(q('.launch-core'), { opacity: 0, scale: 0.15 }, { opacity: 1, scale: 1, duration: 0.55, ease: 'back.out(2.4)' }, 0.5);
+  tl.fromTo(q('.core-square'), { scale: 0.25 }, { scale: 1, duration: 0.5, ease: 'back.out(3)' }, 0.56);
+  tl.fromTo(qa('.core-ring'), { scale: 0.2, opacity: 0 }, { scale: 1, opacity: 0.9, duration: 0.52, ease: 'expo.out', stagger: 0.09 }, 0.72);
+  tl.to(q('.launch-flash'), { keyframes: [{ opacity: 0.92, duration: 0.14, ease: 'power2.out' }, { opacity: 0, duration: 0.6, ease: 'power2.out' }] }, 0.86);
+  tl.to(q('.launch-frame'), { opacity: 0, duration: 0.25 }, 0.82);
+  tl.to(q('.launch-veil'), { opacity: 0, duration: 0.9, ease: 'power2.inOut' }, 0.92);
+  const finished = timelineDone(tl);
+  await wait(900);
   if (onPeak) await onPeak();
-  await tl.finished;
+  await finished;
 }
 
 async function fadeCoreTo(st, x, y) {
-  const A = animeLib();
+  const g = gsapLib();
   const core = st.stage.querySelector('.launch-core');
-  if (!A || reduced) {
+  if (!g || reduced) {
     core.style.opacity = '0';
     return;
   }
-  await A({ targets: core, left: x, top: y, duration: 520, easing: 'easeInOutQuad' }).finished;
-  await A({ targets: core, opacity: 0, scale: 0.35, duration: 900, easing: 'easeInQuad' }).finished;
+  const dx = (parseFloat(core.style.left) || 0) - x;
+  const dy = (parseFloat(core.style.top) || 0) - y;
+  const tl = g.timeline();
+  if (Math.hypot(dx, dy) > 2) tl.to(core, { left: x, top: y, duration: 0.5, ease: 'power2.inOut' });
+  tl.to(core, { opacity: 0, scale: 0.35, duration: 0.9, ease: 'power2.in' });
+  await timelineDone(tl);
 }
 
 async function pulseAt(x, y) {
   const st = buildStage(['', ''], '', { cosmic: true, bare: true });
   placeCore(st, x, y);
   st.stage.classList.add('is-on');
-  const A = animeLib();
-  if (!A || reduced) {
+  const g = gsapLib();
+  if (!g || reduced) {
     await wait(120);
     st.stage.remove();
     return;
   }
-  A({ targets: st.stage.querySelector('.launch-core'), opacity: [0, 1, 0], scale: [0.3, 1.3, 2.2], duration: 760, easing: 'easeOutExpo' });
-  A({ targets: st.stage.querySelector('.launch-flash'), opacity: [0, 0.7, 0], duration: 620, easing: 'easeOutQuad' });
+  const tl = g.timeline();
+  const core = st.stage.querySelector('.launch-core');
+  tl.fromTo(core, { opacity: 0, scale: 0.3 }, { opacity: 1, scale: 1.3, duration: 0.3, ease: 'expo.out' }, 0);
+  tl.to(core, { opacity: 0, scale: 2.2, duration: 0.46, ease: 'power2.in' }, 0.3);
+  tl.to(st.stage.querySelector('.launch-flash'), { keyframes: [{ opacity: 0.7, duration: 0.12 }, { opacity: 0, duration: 0.5 }] }, 0);
   shockwave(st);
   await wait(1300);
   st.stage.remove();
@@ -629,39 +781,63 @@ async function pulseAt(x, y) {
 
 async function expandFromCore(st, x, y, opts) {
   const o = opts || {};
-  const A = animeLib();
+  const g = gsapLib();
   const { stage } = st;
   placeCore(st, x, y);
   stage.classList.add('is-on', 'is-return');
-  if (!A || reduced) {
+  if (!g || reduced) {
     stage.classList.add('is-static');
+    setCorners(st, frameRect(st), CORNER_FRAME_SIZE, 1);
     await wait(400);
     if (o.onReveal) o.onReveal();
     return;
   }
-  const tl = A.timeline({ easing: 'easeOutExpo' });
-  tl.add({ targets: stage.querySelector('.launch-core'), opacity: [0, 1], scale: [0.3, 1.25], duration: 420 }, 0);
-  tl.add({ targets: stage.querySelector('.launch-flash'), opacity: [0, 0.85, 0], duration: 760, easing: 'easeOutQuad' }, 260);
-  tl.add({ targets: stage.querySelector('.launch-core'), opacity: 0, scale: 2.4, duration: 520, easing: 'easeInExpo' }, 520);
-  tl.add({ targets: stage.querySelector('.launch-veil'), opacity: [0, 1], duration: 420, easing: 'easeOutQuad' }, 380);
-  tl.add({ targets: stage.querySelector('.launch-frame'), scale: [0.4, 1], opacity: [0, 1], filter: ['blur(12px)', 'blur(0px)'], duration: 760 }, 600);
-  tl.add({ targets: stage.querySelectorAll('.preloader-corner'), width: [0, 34], height: [0, 34], opacity: [0, 1], duration: 800, easing: 'easeOutElastic(1, .6)', delay: A.stagger(60) }, 640);
-  tl.add({ targets: stage.querySelectorAll('.preloader-line-top, .preloader-line-bottom'), width: [0, 180], opacity: [0, 1], duration: 620, easing: 'easeInOutQuart' }, 700);
-  tl.add({ targets: stage.querySelector('.preloader-letter-s'), opacity: [0, 1], translateY: [50, 0], duration: 700 }, 760);
-  tl.add({ targets: stage.querySelector('.preloader-divider-line'), height: [0, 56], opacity: [0, 0.3], duration: 520 }, 820);
-  tl.add({ targets: stage.querySelector('.preloader-letter-r'), opacity: [0, 1], translateY: [-50, 0], duration: 700 }, 880);
-  tl.add({ targets: stage.querySelector('.launch-name'), opacity: [0, 1], duration: 60 }, 940);
-  tl.add({ targets: st.letters, opacity: [0, 1], duration: 100, delay: A.stagger(14), begin() { decode(st.letters, 20, 520, DECODE); } }, 960);
-  setTimeout(() => shockwave(st), 280);
-  await tl.finished;
+  const q = (s) => stage.querySelector(s);
+  const qa = (s) => stage.querySelectorAll(s);
+  const p = { x, y };
+  const frame = q('.launch-frame');
+  const frameBox = frameRect(st);
+  stage.classList.add('is-morphing', 'is-charging');
+  setCorners(st, pointRect(p, CORNER_STAR_HALF), CORNER_STAR_SIZE, 0);
+  g.set(frame, { opacity: 1 });
+  g.set(q('.launch-name'), { opacity: 1 });
+  const glyphs = glyphsOf(st);
+  glyphs.forEach((el) => {
+    const c0 = centerOf(el);
+    g.set(el, { x: p.x - c0.x, y: p.y - c0.y, scale: 0.06, opacity: 0 });
+  });
+
+  const tl = g.timeline();
+  tl.fromTo(q('.launch-core'), { opacity: 0, scale: 0.3 }, { opacity: 1, scale: 1.25, duration: 0.42, ease: 'expo.out' }, 0);
+  tl.to(q('.launch-flash'), { keyframes: [{ opacity: 0.85, duration: 0.16 }, { opacity: 0, duration: 0.6 }] }, 0.26);
+  tl.add(() => shockwave(st), 0.28);
+  tl.to(q('.launch-veil'), { opacity: 1, duration: 0.42, ease: 'power2.out' }, 0.38);
+  tl.to(q('.launch-core'), { opacity: 0, scale: 0.4, duration: 0.5, ease: 'power3.in' }, 0.72);
+
+  const names = glyphs.length - 2;
+  const mid = (names - 1) / 2;
+  glyphs.forEach((el, i) => {
+    const initial = i < 2;
+    const spread = names > 1 && !initial ? Math.abs(i - 2 - mid) / mid : 0;
+    const at = initial ? 0.62 : 0.7 + spread * 0.22;
+    tl.to(el, { x: 0, y: 0, scale: 1, opacity: 1, duration: initial ? 0.9 : 0.8, ease: 'expo.out' }, at);
+  });
+  tl.add(() => { decode(st.letters, 20, 520, DECODE); }, 0.72);
+  tweenCorners(tl, st, frameBox, CORNER_FRAME_SIZE, { opacity: 1, duration: 0.95, ease: 'expo.out' }, 0.66, 0.03);
+  tl.fromTo(qa('.preloader-line-top, .preloader-line-bottom'), { width: 0, opacity: 0 }, { width: 180, opacity: 1, duration: 0.62, ease: 'power3.inOut' }, 0.86);
+  tl.fromTo(q('.preloader-divider-line'), { height: 0, opacity: 0 }, { height: 56, opacity: 0.3, duration: 0.5, ease: 'power3.inOut' }, 0.92);
+  tl.add(() => stage.classList.remove('is-charging'), 1.25);
+  await timelineDone(tl);
   await wait(380);
+  stage.classList.remove('is-morphing');
   if (o.onReveal) o.onReveal();
-  const out = A.timeline({ easing: 'easeInExpo' });
-  out.add({ targets: stage.querySelectorAll('.preloader-corner'), width: 0, height: 0, opacity: 0, duration: 420, delay: A.stagger(50, { direction: 'reverse' }) }, 0);
-  out.add({ targets: stage.querySelectorAll('.preloader-line, .preloader-rule'), width: 0, opacity: 0, duration: 360 }, 60);
-  out.add({ targets: stage.querySelector('.launch-frame'), opacity: [1, 0], translateY: [0, -40], scale: [1, 0.96], duration: 520 }, 100);
-  out.add({ targets: stage.querySelector('.launch-veil'), opacity: 0, duration: 520, easing: 'easeOutQuad' }, 260);
-  await out.finished;
+  const out = g.timeline();
+  tweenCorners(out, st, edgeRect(), CORNER_EDGE_SIZE, { duration: 0.7, ease: 'expo.inOut' }, 0, 0.03);
+  out.to(cornerEls(st), { opacity: 0, duration: 0.3, ease: 'power2.in' }, 0.55);
+  out.to(qa('.preloader-line, .preloader-rule'), { width: 0, opacity: 0, duration: 0.36, ease: 'power3.in' }, 0.06);
+  out.to(frame, { opacity: 0, y: -30, scale: 0.97, duration: 0.5, ease: 'power3.in' }, 0.1);
+  out.to(q('.launch-veil'), { opacity: 0, duration: 0.55, ease: 'power2.out' }, 0.26);
+  await timelineDone(out);
 }
 
 function assembleHud() {
@@ -679,7 +855,6 @@ function assembleHud() {
 function zenithCallbacks() {
   return {
     onExit: () => exit(),
-    onSwitch: (to) => launch(to),
     onState: (mode) => {
       if (mode === 'playing') {
         setDock('pause', 'Pause');
@@ -709,7 +884,7 @@ async function launchZenith(opts) {
   installGuard();
   setTitle('zenith');
   siteMusicOut(1500);
-  warmTrack();
+  primeTrack();
   hudShown = false;
   const host = starHost();
   if (host) {
@@ -742,6 +917,7 @@ async function launchZenith(opts) {
     if (host) {
       try { host.setFlight(null); } catch (_) {}
     }
+    releaseTrack();
     await abortLaunch('Zenith Approach could not load', 'The game module failed to download. Check your connection and try again.');
     return;
   }
@@ -757,7 +933,8 @@ async function launchZenith(opts) {
   const collapseTarget = { x: peakCoords.x, y: peakCoords.y };
   await collapseToCore(st, async () => {
     try {
-      game = mod.mountZenith({ light, ...zenithCallbacks() });
+      game = mod.mountZenith({ light, bgm: primedTrack, ...zenithCallbacks() });
+      primedTrack = null;
       installGuard();
       if (typeof mod.predictZenith !== 'function') {
         const pt = { x: 0, y: 0, visible: true };
@@ -777,12 +954,12 @@ async function launchZenith(opts) {
       birthTo(1, 2.6, 'expo.out');
     }
   }, collapseTarget);
-  warmEl = null;
   if (!game) {
     st.stage.remove();
     if (host) {
       try { host.setFlight(null); } catch (_) {}
     }
+    releaseTrack();
     await abortLaunch('Zenith Approach failed to start', 'The renderer could not initialise on this device.');
     return;
   }
@@ -1109,6 +1286,7 @@ function summaryLines(was, result) {
 
 async function switchTo(name) {
   busy = true;
+  if (name === 'zenith') primeTrack();
   const from = active;
   try {
     if (from === 'zenith' && name === 'matrix') {
@@ -1151,6 +1329,7 @@ function foldTerminal() {
 export async function launch(name) {
   if (name !== 'zenith' && name !== 'matrix') return false;
   if (busy) return false;
+  if (name === 'zenith' && active !== 'zenith') primeTrack();
   if (active) {
     if (active === name) return false;
     return switchTo(name);
@@ -1218,7 +1397,12 @@ document.addEventListener('click', (e) => {
   if (!trigger) return;
   e.preventDefault();
   const name = trigger.getAttribute('data-launch');
-  setTimeout(() => launch(name), 60);
+  if (name === 'zenith' && !active && !busy) primeTrack();
+  setTimeout(() => {
+    launch(name).then((ok) => {
+      if (!ok && active !== 'zenith') releaseTrack();
+    });
+  }, 60);
 });
 
 const SECRETS = [

@@ -56,9 +56,6 @@ export const ZENITH_MARKUP = `
       <button class="btn" id="zn-retryBtn" type="button">Fly again</button>
       <button class="btn ghost exit" type="button" data-action="exit" aria-label="Exit to site"><span class="exit-glyph">&#8617;</span> Exit</button>
     </div>
-    <div class="toggle-row">
-      <button class="chip-btn chip-switch" type="button" data-action="matrix"><span class="chip-glyph" aria-hidden="true">&#9672;</span> Enter the Matrix</button>
-    </div>
   </div>
 </div>
 <div id="zn-touch-controls" aria-label="Touch controls">
@@ -82,7 +79,6 @@ export const ZENITH_MARKUP = `
     </div>
     <div class="toggle-row">
       <button class="chip-btn" type="button" data-action="mute">Sound <span class="chip-state">On</span></button>
-      <button class="chip-btn chip-switch" type="button" data-action="matrix"><span class="chip-glyph" aria-hidden="true">&#9672;</span> Enter the Matrix</button>
     </div>
   </div>
 </div>

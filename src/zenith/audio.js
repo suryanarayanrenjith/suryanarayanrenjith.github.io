@@ -3,12 +3,8 @@ export const BGM_VOLUME = 0.5;
 export const MENU_VOLUME = 0.34;
 export const DUCK_VOLUME = 0.12;
 
-function readMuted() {
-  try { return window.localStorage.getItem(MUTE_KEY) === '1'; } catch (_) { return false; }
-}
-
-function writeMuted(value) {
-  try { window.localStorage.setItem(MUTE_KEY, value ? '1' : '0'); } catch (_) {}
+function clearStoredMute() {
+  try { window.localStorage.removeItem(MUTE_KEY); } catch (_) {}
 }
 
 function swallow(promise) {
@@ -19,7 +15,8 @@ export function createAudio(bgm, bgmSource) {
   let ctx = null;
   let master = null;
   let noiseBuffer = null;
-  let muted = readMuted();
+  let muted = false;
+  clearStoredMute();
   let bgmUsable = !!bgm;
   let bgmWanted = false;
   let bgmTarget = BGM_VOLUME;
@@ -283,7 +280,6 @@ export function createAudio(bgm, bgmSource) {
 
   function setMuted(value) {
     muted = !!value;
-    writeMuted(muted);
     if (master && ctx) {
       try {
         master.gain.cancelScheduledValues(ctx.currentTime);

@@ -1533,8 +1533,11 @@ export function createZenith(opts) {
   }
 
   function toggleMute() {
-    hud.setMuted(audio.toggleMuted());
+    const muted = audio.toggleMuted();
+    hud.setMuted(muted);
     audio.unlock();
+    if (!muted) audio.setBgmLevel(mode === MODE.PAUSED ? DUCK_VOLUME : mode === MODE.PLAYING ? BGM_VOLUME : MENU_VOLUME, 300);
+    hud.floats.spawn(window.innerWidth / 2, Math.max(110, window.innerHeight * 0.18), muted ? 'SOUND OFF' : 'SOUND ON', { style: muted ? 'alert' : undefined, duration: 1.1 });
   }
 
   function handleSystemInput(inp) {
@@ -1560,12 +1563,6 @@ export function createZenith(opts) {
   q('quitBtn').addEventListener('click', () => abortRun(), { signal });
   for (const chip of root.querySelectorAll('[data-action="mute"]')) {
     chip.addEventListener('click', () => toggleMute(), { signal });
-  }
-  for (const btn of root.querySelectorAll('[data-action="matrix"]')) {
-    btn.addEventListener('click', (e) => {
-      e.preventDefault();
-      if (outroT < 0 && opts.onSwitch) opts.onSwitch('matrix');
-    }, { signal });
   }
   for (const btn of root.querySelectorAll('[data-action="exit"]')) {
     btn.addEventListener('click', (e) => {

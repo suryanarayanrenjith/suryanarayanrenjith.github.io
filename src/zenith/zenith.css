@@ -88,9 +88,6 @@
   .zn-root .pause-actions { grid-template-columns: 1fr 1fr; }
   .zn-root #zn-pauseScreen .pause-actions .btn:first-child { grid-column: 1 / -1; }
 }
-.zn-root .chip-switch .chip-glyph { font-size: 12px; letter-spacing: 0; transition: transform 0.3s ease; }
-.zn-root .chip-switch:hover .chip-glyph,
-.zn-root .chip-switch:focus-visible .chip-glyph { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) {
   .zn-root.zn-fresh .overlay:not(.hidden) .overlay-card { animation-duration: 0.01s; }
 }

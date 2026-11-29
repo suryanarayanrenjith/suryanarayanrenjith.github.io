@@ -30,7 +30,7 @@ function hasWebGL2() {
   }
 }
 
-export function mountZenith({ light, onExit, onSwitch, onState, onIntroDone, forceFallback }) {
+export function mountZenith({ light, bgm, onExit, onState, onIntroDone, forceFallback }) {
   ensureFonts();
   const root = document.createElement('div');
   root.id = 'zenith';
@@ -38,6 +38,15 @@ export function mountZenith({ light, onExit, onSwitch, onState, onIntroDone, for
   root.setAttribute('role', 'application');
   root.setAttribute('aria-label', 'Zenith Approach');
   root.innerHTML = ZENITH_MARKUP;
+  if (bgm && typeof bgm.play === 'function') {
+    const slot = root.querySelector('#zn-bgm');
+    bgm.id = 'zn-bgm';
+    bgm.loop = true;
+    bgm.setAttribute('playsinline', '');
+    bgm.setAttribute('aria-hidden', 'true');
+    if (slot) slot.replaceWith(bgm);
+    else root.appendChild(bgm);
+  }
   document.body.appendChild(root);
 
   const canvas3d = root.querySelector('#zn-canvas3d');
@@ -63,7 +72,6 @@ export function mountZenith({ light, onExit, onSwitch, onState, onIntroDone, for
       webgl,
       light,
       onExit,
-      onSwitch,
       onState,
       onIntroDone() {
         root.classList.remove('zn-intro');

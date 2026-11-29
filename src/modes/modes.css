@@ -275,6 +275,48 @@ body.light-theme .launch-flash {
     background: radial-gradient(circle at var(--fx) var(--fy), rgba(10, 10, 12, 0.85), rgba(10, 10, 12, 0.3) 26%, rgba(0, 0, 0, 0) 68%);
 }
 
+.launch-stage .preloader-corner {
+    position: fixed;
+    right: auto;
+    bottom: auto;
+    display: block;
+    z-index: 3;
+    pointer-events: none;
+    will-change: left, top, width, height, opacity;
+}
+.launch-stage .preloader-corner::before,
+.launch-stage .preloader-corner::after {
+    background: rgba(255, 255, 255, 0.8);
+    box-shadow: 0 0 10px rgba(255, 255, 255, 0.35);
+}
+.launch-stage .preloader-corner::before { height: 1.5px; }
+.launch-stage .preloader-corner::after { width: 1.5px; }
+body.light-theme .launch-stage .preloader-corner::before,
+body.light-theme .launch-stage .preloader-corner::after {
+    background: rgba(10, 10, 12, 0.72);
+    box-shadow: 0 0 8px rgba(0, 0, 0, 0.14);
+}
+.launch-stage.is-morphing .preloader-initials,
+.launch-stage.is-morphing .launch-name { overflow: visible; }
+.launch-stage .preloader-letter-s,
+.launch-stage .preloader-letter-r,
+.launch-stage .launch-name span {
+    transition: color 0.35s ease, text-shadow 0.35s ease;
+    will-change: transform, opacity;
+}
+.launch-stage.is-charging .preloader-letter-s,
+.launch-stage.is-charging .preloader-letter-r,
+.launch-stage.is-charging .launch-name span {
+    color: #fff;
+    text-shadow: 0 0 14px rgba(255, 255, 255, 0.95), 0 0 34px rgba(214, 220, 234, 0.55);
+}
+body.light-theme .launch-stage.is-charging .preloader-letter-s,
+body.light-theme .launch-stage.is-charging .preloader-letter-r,
+body.light-theme .launch-stage.is-charging .launch-name span {
+    color: #050505;
+    text-shadow: 0 0 12px rgba(0, 0, 0, 0.35), 0 0 26px rgba(0, 0, 0, 0.18);
+}
+
 .launch-stage.is-cosmic .launch-veil {
     background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.16), rgba(0, 0, 0, 0.6) 78%);
 }
