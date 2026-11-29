@@ -281,7 +281,12 @@ function startLoader(button) {
   const originalText = button.textContent;
   button.disabled = true;
   button.classList.add('btn-loading');
-  button.innerHTML = '<span class="btn-spinner"></span><span class="btn-label">' + originalText + '</span>';
+  const spinner = document.createElement('span');
+  spinner.className = 'btn-spinner';
+  const label = document.createElement('span');
+  label.className = 'btn-label';
+  label.textContent = originalText;
+  button.replaceChildren(spinner, label);
   return {
     stop: () => {
       button.classList.remove('btn-loading');

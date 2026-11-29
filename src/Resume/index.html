@@ -86,34 +86,38 @@
   </div>
 
   <script>
-  (async () => {
-    const preloader = document.getElementById('preloader');
-    const remoteUrl = "https://img.surya-ops.workers.dev/";
-
+  (function () {
+    var preloader = document.getElementById('preloader');
+    var hidden = false;
     function hidePreloader() {
-      if (!preloader) return;
+      if (hidden || !preloader) return;
+      hidden = true;
       preloader.style.opacity = '0';
-      setTimeout(() => { preloader.style.display = 'none'; document.body.style.overflow = 'auto'; }, 500);
+      setTimeout(function () { preloader.style.display = 'none'; document.body.style.overflow = 'auto'; }, 500);
     }
-
-    try {
-      const response = await fetch(remoteUrl, { cache: 'no-store' });
-      if (!response.ok) throw new Error('HTTP error');
-
-      const blob = await response.blob();
-      const blobUrl = URL.createObjectURL(blob);
-
-      const styleEl = document.createElement("style");
-      styleEl.textContent = 'body::before{content:"";position:fixed;inset:0;background:url(' + blobUrl + ') no-repeat center center;background-size:cover;transform:scale(1.05);z-index:-1}';
-      document.head.appendChild(styleEl);
-
-      const bgImage = new Image();
-      bgImage.onload = hidePreloader;
-      bgImage.onerror = hidePreloader;
-      bgImage.src = blobUrl;
-    } catch (_) {
-      hidePreloader();
-    }
+    var cap = setTimeout(hidePreloader, 4500);
+    var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    var abortTimer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 20000);
+    function finish() { clearTimeout(abortTimer); clearTimeout(cap); hidePreloader(); }
+    var init = { mode: 'cors', credentials: 'omit', referrerPolicy: 'strict-origin' };
+    if (ctrl) init.signal = ctrl.signal;
+    fetch('https://img.surya-ops.workers.dev/', init).then(function (res) {
+      var type = res.headers.get('content-type') || '';
+      if (!res.ok || type.indexOf('image/') !== 0) throw new Error('bg ' + res.status);
+      return res.blob();
+    }).then(function (blob) {
+      if (!blob || blob.size < 2048) throw new Error('bg empty');
+      var url = URL.createObjectURL(blob);
+      var img = new Image();
+      img.decoding = 'async';
+      img.onload = function () {
+        document.documentElement.style.setProperty('--resume-bg', 'url("' + url + '")');
+        requestAnimationFrame(function () { document.body.classList.add('bg-ready'); });
+        finish();
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); finish(); };
+      img.src = url;
+    })['catch'](finish);
   })();
   </script>
 

@@ -139,6 +139,13 @@ function easeOut(t) {
   return 1 - u * u * u;
 }
 
+function easeOutBack(t) {
+  const u = clamp(t, 0, 1) - 1;
+  return 1 + 2.70158 * u * u * u + 1.70158 * u * u;
+}
+
+const SPAWN_IN = 0.6;
+
 export function createZenith(opts) {
   const root = opts.root;
   const surface = opts.surface;
@@ -329,9 +336,9 @@ export function createZenith(opts) {
     director.intervalTimer = 0;
     director.damageTimer = 9999;
     director.performance = 0.4;
-    director.spawnCooldown = 1.2;
+    director.spawnCooldown = 1.6;
     director.recentTypes.length = 0;
-    director.formationTimer = 22;
+    director.formationTimer = 20;
   }
 
   function updateDirector(dt) {
@@ -408,6 +415,17 @@ export function createZenith(opts) {
 
   const spawnPoint = { x: 0, y: 0 };
 
+  function crowded(x, y, r) {
+    for (const o of enemies) {
+      if (!o.alive || o.escaped || o.z > SPAWN_Z + 34) continue;
+      const gap = (r + o.r) * 1.35 + 0.5;
+      const dx = o.x - x;
+      const dy = o.y - y;
+      if (dx * dx + dy * dy < gap * gap) return true;
+    }
+    return false;
+  }
+
   function createEnemy(forceType, fx0, fy0, fz0, ambient) {
     if (!ambient && aliveEnemyCount() >= MAX_ENEMIES) return null;
     if (enemies.length >= MAX_ENEMIES + 12) return null;
@@ -456,8 +474,12 @@ export function createZenith(opts) {
       if (shootInterval > 0) shootInterval *= 0.82;
     }
     const r = sz * SZ;
-    if (fx0 === undefined) pickSpawnPoint(r, spawnPoint);
-    else {
+    if (fx0 === undefined) {
+      for (let tries = 0; tries < 6; tries++) {
+        pickSpawnPoint(r, spawnPoint);
+        if (!crowded(spawnPoint.x, spawnPoint.y, r)) break;
+      }
+    } else {
       spawnPoint.x = clamp(fx0, -field.x + r * 0.6, field.x - r * 0.6);
       spawnPoint.y = clamp(fy0, -field.y + r * 0.6, field.y - r * 0.6);
     }
@@ -474,16 +496,49 @@ export function createZenith(opts) {
       spin, flash: 0, telegraph: 0,
       shootTimer: shootInterval, shootInterval,
       nearMissed: false, escaped: false, doomed: false, doomT: 0,
+      born: reducedMotion ? 1 : 0,
       alive: true, ambient: !!ambient, view
     };
     view.root.position.set(e.x, e.y, e.z);
+    view.root.scale.setScalar(reducedMotion ? 1 : 0.001);
     enemies.push(e);
     return e;
+  }
+
+  function telegraph(x, y, z, r) {
+    if (reducedMotion) return;
+    fx.rings.spawn(x, y, z, r * 0.2, r, 0.75, 0.55, 0);
   }
 
   function trySpawnFormation() {
     if (aliveEnemyCount() > 4) return false;
     if (ship.hp <= 1) return false;
+    if (g.level >= 3 && Math.random() < 0.42) {
+      if (Math.random() < 0.5) {
+        const cx = clamp(ship.x, -field.x * 0.55, field.x * 0.55);
+        const cy = clamp(ship.y, -field.y * 0.5, field.y * 0.5);
+        const ringR = Math.min(field.x, field.y) * 0.62;
+        const count = 6;
+        const spin = Math.random() * Math.PI;
+        for (let i = 0; i < count; i++) {
+          const a = spin + (i / count) * Math.PI * 2;
+          createEnemy(ET.ASTEROID, cx + Math.cos(a) * ringR, cy + Math.sin(a) * ringR, SPAWN_Z - 4);
+        }
+        telegraph(cx, cy, SPAWN_Z - 4, ringR * 1.15);
+      } else {
+        const cy = rand(-0.45, 0.45) * field.y;
+        const slots = 6;
+        const gap = Math.floor(Math.random() * slots);
+        for (let i = 0; i < slots; i++) {
+          if (i === gap) continue;
+          const x = -field.x * 0.86 + (i / (slots - 1)) * field.x * 1.72;
+          createEnemy(ET.ASTEROID, x, cy, SPAWN_Z - 2);
+        }
+        const gx = -field.x * 0.86 + (gap / (slots - 1)) * field.x * 1.72;
+        telegraph(gx, cy, SPAWN_Z - 2, 2.2);
+      }
+      return true;
+    }
     const choice = Math.random();
     if (choice < 0.34) {
       const cx = rand(-0.55, 0.55) * field.x;
@@ -923,6 +978,10 @@ export function createZenith(opts) {
       }
 
       const v = e.view;
+      if (e.born < 1) {
+        e.born = Math.min(1, e.born + dt / SPAWN_IN);
+        v.root.scale.setScalar(Math.max(0.001, easeOutBack(e.born)));
+      }
       if (e.type === ET.SHOOTER) v.spin.rotation.z += e.spin * dt;
       else v.spin.rotateOnAxis(e.axis, e.spin * dt);
       if (e.elite) {
@@ -957,7 +1016,8 @@ export function createZenith(opts) {
       }
 
       if (e.flash > 0) e.flash = Math.max(0, e.flash - dt * 5);
-      v.mat.emissive.setScalar(e.flash * 1.4 + (e.elite ? 0.04 + 0.03 * Math.sin(clock * 6) : 0));
+      const warpIn = e.born < 1 ? (1 - e.born) * (1 - e.born) * 2.2 : 0;
+      v.mat.emissive.setScalar(e.flash * 1.4 + warpIn + (e.elite ? 0.04 + 0.03 * Math.sin(clock * 6) : 0));
       if (v.hpFill.visible) {
         v.hpFill.scale.x = Math.max(0.001, v.barW * (e.hp / e.maxHp));
       }
@@ -981,7 +1041,7 @@ export function createZenith(opts) {
           g.combo = 0;
           g.comboTimer = 0;
           g.damage = Math.max(g.damage, 0.35);
-          addFloat(clamp(e.x, -field.x * 0.8, field.x * 0.8), -field.y * 0.85, 0, '-' + penalty + ' BREACH', 'alert', 0.9);
+          addFloat(clamp(e.x, -field.x * 0.8, field.x * 0.8), -field.y * 0.85, 0, penalty > 0 ? '-' + penalty + ' BREACH' : 'BREACH', 'alert', 0.9);
           audio.sfx.escape(pan(e.x));
         }
       }
@@ -1109,7 +1169,8 @@ export function createZenith(opts) {
       v.frame.rotation.x += dt * 1.4;
       v.frame.rotation.y += dt * 1.9;
       const fade = 1 - smooth01(p.z, 0.5, 3);
-      v.root.scale.setScalar(Math.max(0.001, (0.9 + 0.1 * Math.sin(p.age * 8)) * fade));
+      const popIn = reducedMotion ? 1 : easeOutBack(p.age / 0.45);
+      v.root.scale.setScalar(Math.max(0.001, (0.9 + 0.1 * Math.sin(p.age * 8)) * fade * popIn));
       if (playing) {
         const d2 = segDist2(p.px - ship.px, p.py - ship.py, p.pz, p.x - ship.x, p.y - ship.y, p.z);
         if (d2 < PICKUP_GRAB * PICKUP_GRAB) {
@@ -1271,7 +1332,8 @@ export function createZenith(opts) {
 
   function updateSpawns(dt, simDt) {
     updateDirector(dt);
-    const maxAlive = Math.floor(5 + g.level * 1.2 + (g.storm ? 2 : 0));
+    const warm = clamp(g.runMs / 9000, 0.45, 1);
+    const maxAlive = Math.max(2, Math.floor((5 + g.level * 1.2 + (g.storm ? 2 : 0)) * warm));
     director.spawnCooldown -= simDt;
     if (director.spawnCooldown <= 0 && aliveEnemyCount() < maxAlive) {
       director.spawnCooldown = rollSpawnInterval();
@@ -1470,16 +1532,6 @@ export function createZenith(opts) {
     finishRun('Run aborted');
   }
 
-  function goMenu() {
-    clearWorld();
-    clearTimeout(musicTimer);
-    audio.playBgm(false, MENU_VOLUME, 900);
-    setMode(MODE.MENU);
-    ship.root.visible = true;
-    ship.invuln = 0;
-    hud.showOverlay('start');
-  }
-
   function toggleMute() {
     hud.setMuted(audio.toggleMuted());
     audio.unlock();
@@ -1503,9 +1555,7 @@ export function createZenith(opts) {
     }
   }
 
-  q('startBtn').addEventListener('click', () => startRun(), { signal });
   q('retryBtn').addEventListener('click', () => startRun(), { signal });
-  q('menuBtn').addEventListener('click', () => goMenu(), { signal });
   q('resumeBtn').addEventListener('click', () => resumeGame(), { signal });
   q('quitBtn').addEventListener('click', () => abortRun(), { signal });
   for (const chip of root.querySelectorAll('[data-action="mute"]')) {
@@ -1599,8 +1649,8 @@ export function createZenith(opts) {
       entranceZ = (1 - easeOut(clamp((p - 0.25) / 0.75, 0, 1))) * 26;
       if (introT >= INTRO) {
         entranceZ = 0;
-        hud.showOverlay('start');
         if (opts.onIntroDone) { try { opts.onIntroDone(); } catch (_) {} }
+        startRun();
       }
     }
 
@@ -1705,7 +1755,7 @@ export function createZenith(opts) {
   hud.setBoot('Renderer online · ' + stage.describe(), 'ready');
   last = performance.now();
   audio.unlock();
-  audio.playBgm(true, MENU_VOLUME, reducedMotion ? 600 : 2400);
+  audio.playBgm(true, BGM_VOLUME, reducedMotion ? 600 : 2600);
   setTimeout(() => { if (!disposed) audio.sfx.birth(); }, 60);
   if (stage.hosted) {
     opts.host.setFlight({ speed: 0.4 });
@@ -1719,7 +1769,7 @@ export function createZenith(opts) {
   }
 
   function togglePause() {
-    if (mode === MODE.PLAYING) pauseGame('Paused from the dock');
+    if (mode === MODE.PLAYING) pauseGame('Holding position');
     else if (mode === MODE.PAUSED) resumeGame();
   }
 

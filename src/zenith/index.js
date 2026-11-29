@@ -1,6 +1,8 @@
 import './zenith.css';
 import { ZENITH_MARKUP } from './template.js';
 import { createZenith } from './game.js';
+import { createRig } from './rig.js';
+import { ZENITH_POS } from './stage.js';
 
 const FONT_SHEETS = ['/vendor/fonts/orbitron.css', '/vendor/fonts/share-tech-mono.css'];
 
@@ -98,4 +100,16 @@ export function mountZenith({ light, onExit, onSwitch, onState, onIntroDone, for
       root.remove();
     }
   };
+}
+
+export function predictZenith(w, h) {
+  const out = { x: w / 2, y: h / 2, visible: true, depth: 0 };
+  try {
+    const rig = createRig({ reducedMotion: true });
+    rig.resize(w, h);
+    rig.updateCamera(8, { x: 0, y: 0, bank: 0, fovOffset: 0 });
+    rig.camera.updateMatrixWorld(true);
+    rig.project(ZENITH_POS.x, ZENITH_POS.y, ZENITH_POS.z, out);
+  } catch (_) {}
+  return out;
 }

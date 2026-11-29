@@ -12,27 +12,32 @@ const FS = 15;
 
 export const MATRIX_PANEL = `
 <div class="mx-panel" id="mx-panel" role="dialog" aria-label="Matrix controls" hidden>
-  <div class="mx-panel-head"><span class="mx-panel-title">Controls</span><span class="mx-panel-hint">H</span></div>
-  <label class="mx-field"><span>Speed</span>
-    <select id="mx-speed"><option value="0.35">Slow</option><option value="1" selected>Normal</option><option value="2.2">Fast</option><option value="4">Hyper</option></select>
-  </label>
-  <label class="mx-field"><span>Density</span>
-    <select id="mx-density"><option value="0.55">Sparse</option><option value="1" selected>Normal</option><option value="1.7">Dense</option></select>
-  </label>
-  <label class="mx-field"><span>Trail</span>
-    <select id="mx-trail"><option value="0.06">Long</option><option value="0.1" selected>Normal</option><option value="0.22">Short</option></select>
-  </label>
-  <div class="mx-toggles">
-    <button type="button" data-mx="pause">Pause <b>Space</b></button>
-    <button type="button" data-mx="glitch">Glitch: Off <b>G</b></button>
-    <button type="button" data-mx="depth">Depth: On <b>D</b></button>
-    <button type="button" data-mx="mouse">Cursor Glow: On <b>M</b></button>
-    <button type="button" data-mx="reset">Reset</button>
+  <span class="mx-corner tl"></span><span class="mx-corner tr"></span><span class="mx-corner bl"></span><span class="mx-corner br"></span>
+  <p class="mx-eyebrow">Signal &middot; digital rain</p>
+  <h2 class="mx-title">Controls</h2>
+  <div class="mx-fields">
+    <label class="mx-field"><span>Speed</span>
+      <select id="mx-speed"><option value="0.35">Slow</option><option value="1" selected>Normal</option><option value="2.2">Fast</option><option value="4">Hyper</option></select>
+    </label>
+    <label class="mx-field"><span>Density</span>
+      <select id="mx-density"><option value="0.55">Sparse</option><option value="1" selected>Normal</option><option value="1.7">Dense</option></select>
+    </label>
+    <label class="mx-field"><span>Trail</span>
+      <select id="mx-trail"><option value="0.06">Long</option><option value="0.1" selected>Normal</option><option value="0.22">Short</option></select>
+    </label>
   </div>
-  <button type="button" class="mx-switch" data-mx="zenith"><span aria-hidden="true">&#9650;</span> Play Zenith Approach <b>Z</b></button>
-  <button type="button" class="mx-exit" data-mx="exit"><span aria-hidden="true">&#8617;</span> Exit the rain <b>Esc</b></button>
+  <div class="mx-toggles">
+    <button type="button" class="mx-toggle" data-mx="pause" aria-pressed="false"><span class="mx-toggle-label">Rain</span><span class="mx-state">Flowing</span><kbd>Space</kbd></button>
+    <button type="button" class="mx-toggle" data-mx="glitch" aria-pressed="false"><span class="mx-toggle-label">Glitch</span><span class="mx-state">Off</span><kbd>G</kbd></button>
+    <button type="button" class="mx-toggle is-on" data-mx="depth" aria-pressed="true"><span class="mx-toggle-label">Depth</span><span class="mx-state">On</span><kbd>D</kbd></button>
+    <button type="button" class="mx-toggle is-on" data-mx="mouse" aria-pressed="true"><span class="mx-toggle-label">Cursor glow</span><span class="mx-state">On</span><kbd>M</kbd></button>
+    <button type="button" class="mx-toggle" data-mx="reset"><span class="mx-toggle-label">Reseed rain</span><span class="mx-state"></span><kbd>R</kbd></button>
+  </div>
+  <div class="mx-actions">
+    <button type="button" class="mx-btn ghost" data-mx="exit"><span class="mx-btn-glyph" aria-hidden="true">&#8617;</span> Exit<kbd>Esc</kbd></button>
+  </div>
 </div>
-<div class="mx-hints" id="mx-hints">Space pause &middot; H menu &middot; G glitch &middot; D depth &middot; M cursor &middot; Z zenith &middot; Click ripple &middot; Esc exit</div>
+<div class="mx-hints" id="mx-hints">Space pause &middot; H menu &middot; G glitch &middot; D depth &middot; M cursor &middot; R reseed &middot; Click ripple &middot; Esc exit</div>
 `;
 
 export function createMatrixRain({ canvas, root, light, onExit, onSwitch }) {
@@ -282,14 +287,18 @@ export function createMatrixRain({ canvas, root, light, onExit, onSwitch }) {
   const hints = root.querySelector('#mx-hints');
 
   function sync() {
-    const set = (k, text) => {
-      const b = panel.querySelector(`[data-mx="${k}"]`);
-      if (b) b.firstChild.nodeValue = text + ' ';
+    const set = (k, text, on) => {
+      const b = panel.querySelector('[data-mx="' + k + '"]');
+      if (!b) return;
+      const state = b.querySelector('.mx-state');
+      if (state) state.textContent = text;
+      b.classList.toggle('is-on', !!on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
     };
-    set('pause', C.paused ? 'Resume' : 'Pause');
-    set('glitch', `Glitch: ${C.glitch ? 'On' : 'Off'}`);
-    set('depth', `Depth: ${C.depth ? 'On' : 'Off'}`);
-    set('mouse', `Cursor Glow: ${C.mouse ? 'On' : 'Off'}`);
+    set('pause', C.paused ? 'Paused' : 'Flowing', C.paused);
+    set('glitch', C.glitch ? 'On' : 'Off', C.glitch);
+    set('depth', C.depth ? 'On' : 'Off', C.depth);
+    set('mouse', C.mouse ? 'On' : 'Off', C.mouse);
   }
 
   let panelOpen = false;
@@ -334,6 +343,7 @@ export function createMatrixRain({ canvas, root, light, onExit, onSwitch }) {
     else if (k === 'd') actions.depth();
     else if (k === 'm') actions.mouse();
     else if (k === 'z') actions.zenith();
+    else if (k === 'r') actions.reset();
     else if (k === 'escape') { e.preventDefault(); actions.exit(); }
   }, { capture: true, signal });
   window.addEventListener('pointermove', (e) => { mx = e.clientX; my = e.clientY; }, { passive: true, signal });

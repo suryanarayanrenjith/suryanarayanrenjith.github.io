@@ -33,6 +33,45 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+body::before,
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+body::before {
+  background:
+    radial-gradient(ellipse 80% 60% at 50% 38%, rgba(255, 255, 255, 0.07), transparent 70%),
+    radial-gradient(ellipse at 50% 120%, rgba(255, 255, 255, 0.05), transparent 60%),
+    #000;
+}
+
+body::after {
+  background-image:
+    radial-gradient(ellipse 75% 65% at 50% 45%, rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0.78) 100%),
+    var(--resume-bg, none);
+  background-size: cover, cover;
+  background-position: center, center;
+  background-repeat: no-repeat, no-repeat;
+  filter: grayscale(1) contrast(1.08) brightness(0.82);
+  opacity: 0;
+  transform: scale(1.08);
+  transition: opacity 1.6s ease, transform 3.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+body.bg-ready::after {
+  opacity: 1;
+  transform: scale(1.02);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body::after { transition: opacity 0.4s ease; transform: none; }
+  body.bg-ready::after { transform: none; }
+}
+
 .container {
   width: 90%;
   max-width: 480px;

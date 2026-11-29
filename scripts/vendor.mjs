@@ -156,8 +156,8 @@ async function verifyCryptoJs(probePath) {
 const FONTS = [
     { pkg: '@fontsource/jetbrains-mono',  out: 'jetbrains-mono.css',     weights: ['400', '500', '600', '700'], page: 'policy.html' },
     { pkg: '@fontsource/jetbrains-mono',  out: 'jetbrains-mono-404.css', weights: ['400', '500', '700'],        page: '404.html' },
-    { pkg: '@fontsource/orbitron',        out: 'orbitron.css',           weights: ['600', '700', '800'],        page: 'zenith/index.js' },
-    { pkg: '@fontsource/share-tech-mono', out: 'share-tech-mono.css',    weights: ['400'],                      page: 'zenith/index.js' },
+    { pkg: '@fontsource/orbitron',        out: 'orbitron.css',           weights: ['600', '700', '800'],        page: 'zenith/index.js + modes/controller.js' },
+    { pkg: '@fontsource/share-tech-mono', out: 'share-tech-mono.css',    weights: ['400'],                      page: 'zenith/index.js + modes/controller.js' },
     { pkg: '@fontsource/space-mono',      out: 'space-mono.css',         weights: ['400', '700'],               page: 'Contact/index.html' }
 ];
 

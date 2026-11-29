@@ -36,25 +36,6 @@ export const ZENITH_MARKUP = `
     <div id="zn-hStorm">Calm</div>
   </div>
 </div>
-<div class="overlay hidden" id="zn-startScreen" role="dialog" aria-label="Zenith Approach">
-  <div class="overlay-card">
-    ${CORNERS}
-    <span class="overlay-card-ghost" aria-hidden="true">Z</span>
-    <p class="eyebrow">Surya &middot; arcade module 01 &middot; live starfield</p>
-    <h1 aria-label="Zenith Approach"><span>ZENITH</span><span>APPROACH</span></h1>
-    <div class="sub">Survive the approach</div>
-    <p class="boot-status" id="zn-bootStatus" role="status">Initialising renderer</p>
-    <div class="start-actions">
-      <button class="btn" id="zn-startBtn" type="button" disabled>Launch</button>
-      <button class="btn ghost exit" type="button" data-action="exit"><span class="exit-glyph">&#8617;</span> Exit</button>
-    </div>
-    <div class="controls" id="zn-controlsCheatSheet" aria-label="Controls"></div>
-    <div class="toggle-row">
-      <button class="chip-btn" type="button" data-action="mute">Sound <span class="chip-state">On</span></button>
-      <button class="chip-btn chip-switch" type="button" data-action="matrix"><span class="chip-glyph" aria-hidden="true">&#9672;</span> Enter the Matrix</button>
-    </div>
-  </div>
-</div>
 <div class="overlay hidden" id="zn-overScreen" role="dialog" aria-label="Mission report">
   <div class="overlay-card">
     ${CORNERS}
@@ -72,8 +53,7 @@ export const ZENITH_MARKUP = `
     <div class="score-line muted"><span>Max Combo</span> <span id="zn-oMaxCombo">0</span></div>
     <div class="score-line new-best" id="zn-oNewBest" hidden>&raquo; new record &laquo;</div>
     <div class="pause-actions">
-      <button class="btn" id="zn-retryBtn" type="button">Retry</button>
-      <button class="btn ghost" id="zn-menuBtn" type="button">Main Menu</button>
+      <button class="btn" id="zn-retryBtn" type="button">Fly again</button>
       <button class="btn ghost exit" type="button" data-action="exit" aria-label="Exit to site"><span class="exit-glyph">&#8617;</span> Exit</button>
     </div>
     <div class="toggle-row">

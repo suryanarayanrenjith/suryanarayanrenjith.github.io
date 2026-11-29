@@ -74,6 +74,7 @@ uniform float uTravel;
 uniform float uTwinkle;
 uniform float uOpacity;
 uniform float uBirth;
+uniform vec2 uBirthOrigin;
 varying float vAlpha;
 varying float vSize;
 void main() {
@@ -94,7 +95,7 @@ void main() {
     float seed = fract(aPhase * 7.31 + aSize * 3.17);
     float t = clamp(uBirth * 1.6 - seed * 0.6, 0.0, 1.0);
     float e = 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t);
-    gl_Position.xy *= e;
+    gl_Position.xy = mix(uBirthOrigin * gl_Position.w, gl_Position.xy, e);
     vAlpha *= smoothstep(0.0, 0.3, t);
   }
 }`;
@@ -373,7 +374,8 @@ export function createStage(canvas, { isTouch, reducedMotion, host, light }) {
       uTravel: { value: 0 },
       uTwinkle: { value: reducedMotion ? 0.1 : 0.32 },
       uOpacity: { value: 0.95 },
-      uBirth: { value: 0 }
+      uBirth: { value: 0 },
+      uBirthOrigin: { value: new THREE.Vector2(0, 0) }
     },
     vertexShader: STAR_VERT,
     fragmentShader: SQUARE_FRAG.replace('uniform vec3 uColor;', 'const vec3 uColor = vec3(1.25);'),
@@ -545,6 +547,7 @@ export function createStage(canvas, { isTouch, reducedMotion, host, light }) {
 
   let travel = 0;
   let streakTravel = 0;
+  const birthPt = { x: 0, y: 0, visible: true, depth: 0 };
   let intro = 0;
 
   function applySize() {
@@ -659,6 +662,10 @@ export function createStage(canvas, { isTouch, reducedMotion, host, light }) {
       if (child.userData.spin) child.rotation.z += dt * 0.12 * child.userData.spin;
     }
     starMat.uniforms.uBirth.value = intro;
+    if (intro < 1) {
+      rig.project(ZENITH_POS.x, ZENITH_POS.y, ZENITH_POS.z, birthPt);
+      starMat.uniforms.uBirthOrigin.value.set((birthPt.x / rig.size.w) * 2 - 1, 1 - (birthPt.y / rig.size.h) * 2);
+    }
   }
 
   function setPost(values, dt) {

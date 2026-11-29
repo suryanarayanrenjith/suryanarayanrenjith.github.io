@@ -97,7 +97,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const gotoPath = '/Goto/';
 
         setTimeout(async () => {
-            if (path.startsWith(gotoPath) && id && /^(github\/)?[A-Za-z0-9._-]{1,100}$/.test(id)) {
+            if (path.startsWith(gotoPath) && id && /^(github\/)?[A-Za-z0-9._-]{1,100}$/.test(id) && !/(^|\/)\.+$/.test(id)) {
                 try {
                     const endpoint = `https://surya-api.vercel.app/api/getLink?id=${encodeURIComponent(id)}`;
                     const response = await (window.SuryaGuard && typeof window.SuryaGuard.fetch === 'function'
@@ -110,7 +110,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     if (data.link) {
                         try {
                             const parsed = new URL(data.link, window.location.origin);
-                            if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && !parsed.username && !parsed.password) {
+                            if (parsed.protocol === 'https:' && !parsed.username && !parsed.password) {
                                 safeLink = parsed.href;
                             }
                         } catch (e) {}

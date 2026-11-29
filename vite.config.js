@@ -405,8 +405,6 @@ export default defineConfig(({ command }) => {
                 { src: 'lib',                dest: '.' },
 
                 { src: 'vendor',             dest: '.' },
-                { src: 'CNAME',              dest: '.' },
-                { src: '.nojekyll',          dest: '.' },
                 { src: 'robots.txt',         dest: '.' },
                 { src: '.well-known',        dest: '.' },
                 { src: 'assets',             dest: '.' },

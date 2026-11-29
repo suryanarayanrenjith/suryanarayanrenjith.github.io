@@ -6903,7 +6903,7 @@ function preferCanvasFallback() {
   var USER = 'surya', HOST = 'portfolio', HOME = '/home/surya';
   var cwd  = HOME;
   var hist = [], histPos = -1;
-  var aliases = { ll:'ls -la', la:'ls -a', cls:'clear', '..':'cd ..', game:'zenith', play:'zenith' };
+  var aliases = { ll:'ls -la', la:'ls -a', cls:'clear', '..':'cd ..', game:'zenith', play:'zenith', '/game':'zenith', '/matrix':'matrix', 'zenith-approach':'zenith' };
   var envVars = {
     HOME: HOME, USER: USER, HOSTNAME: HOST, SHELL: '/bin/bash',
     TERM: 'xterm-256color', PATH: '/usr/local/bin:/usr/bin:/bin',
@@ -7068,7 +7068,7 @@ function preferCanvasFallback() {
     _mkfile(HOME+'/.bashrc','# ~/.bashrc\nexport PATH="/usr/local/bin:/usr/bin:/bin"\nexport EDITOR="vim"\nalias ll="ls -la"\nalias la="ls -a"\n');
     _mkfile(HOME+'/.profile','# ~/.profile\n# Executed on login.\n');
     _mkfile(HOME+'/.bash_history','');
-    _mkfile(HOME+'/README.txt','Run ./about, ./projects, or ./resume to browse portfolio sections.\nRun help to see available commands and current open targets.\nUse vim <file> to edit local files in your home directory.\n');
+    _mkfile(HOME+'/README.txt','Run ./about, ./projects, or ./resume to browse portfolio sections.\nRun ./game (or /Game) to fly Zenith Approach, ./matrix (or /Matrix) to dive into the rain.\nRun help to see available commands and current open targets.\nUse vim <file> to edit local files in your home directory.\n');
     _mkfile('/etc/hostname', HOST + '\n', { readOnly:true });
     _mkfile('/etc/os-release','NAME="SuryaOS"\nVERSION="3.1"\nID=suryaos\nPRETTY_NAME="SuryaOS 3.1 (Terminal)"\n', { readOnly:true });
     _mkfile('/etc/passwd','root:x:0:0:root:/root:/bin/bash\nsurya:x:1000:1000:Suryanarayan Renjith:'+HOME+':/bin/bash\n', { readOnly:true });
@@ -7080,6 +7080,11 @@ function preferCanvasFallback() {
     _mkfile(HOME+'/about','#!/usr/bin/env surya-shell\nsection about\n', { executable:true, readOnly:true, protected:true, protectedReason: __protReason });
     _mkfile(HOME+'/projects','#!/usr/bin/env surya-shell\nsection projects\n', { executable:true, readOnly:true, protected:true, protectedReason: __protReason });
     _mkfile(HOME+'/resume','#!/usr/bin/env surya-shell\nsection resume\n', { executable:true, readOnly:true, protected:true, protectedReason: __protReason });
+    var __expReason = 'experience launcher, signed by SuryaOS — try `man zenith` or `man matrix`';
+    _mkfile(HOME+'/game','#!/usr/bin/env surya-shell\nzenith\n', { executable:true, readOnly:true, protected:true, protectedReason: __expReason });
+    _mkfile(HOME+'/matrix','#!/usr/bin/env surya-shell\nmatrix\n', { executable:true, readOnly:true, protected:true, protectedReason: __expReason });
+    _mkfile('/Game','#!/usr/bin/env surya-shell\nzenith\n', { executable:true, readOnly:true, protected:true, protectedReason: __expReason });
+    _mkfile('/Matrix','#!/usr/bin/env surya-shell\nmatrix\n', { executable:true, readOnly:true, protected:true, protectedReason: __expReason });
   }
 
   var FILE_LINKS_URL = 'https://surya-api.vercel.app/api/fileLinks';
@@ -7169,7 +7174,10 @@ function preferCanvasFallback() {
     printHTML('<span class="prompt">' + esc(promptStr()) + '</span> ' + esc(cmd));
   }
   function esc(s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
-  function stripTags(h) { var d = document.createElement('div'); d.innerHTML = h; return d.textContent||''; }
+  function stripTags(h) {
+    try { return new DOMParser().parseFromString(String(h || ''), 'text/html').body.textContent || ''; }
+    catch (e) { return String(h || '').replace(/<[^>]*>/g, ''); }
+  }
   function formatDisplayPath(path) {
     if (!path) return '[No Name]';
     if (path === HOME) return '~';
@@ -7278,7 +7286,7 @@ function preferCanvasFallback() {
     return '<span class="' + classes.join(' ') + '">' + esc(name + (node.type === 'd' ? '/' : '')) + '</span>';
   }
   function _lsLong(name, path, node, human) {
-    if (!node) return '??????????  ? ?     ?       ?            ? ' + name;
+    if (!node) return '??????????  ? ?     ?       ?            ? ' + esc(name);
     var links = node.type === 'd' ? (node.ch ? node.ch.length + 2 : 2) : 1;
     var sz = node.type === 'd' ? 4096 : (node.sz || 0);
     if (human) sz = fmtSize(sz); else sz = String(sz);
@@ -7308,6 +7316,7 @@ function preferCanvasFallback() {
       if (names.indexOf(name) < 0) names.push(name);
     });
     Object.keys(routeMap).forEach(function (name) { if (names.indexOf(name) < 0) names.push(name); });
+    ['game', 'matrix'].forEach(function (name) { if (names.indexOf(name) < 0) names.push(name); });
     return names.sort();
   }
   function getOpenOptionsSummary() {
@@ -7369,8 +7378,8 @@ function preferCanvasFallback() {
     sudo:     'sudo COMMAND\n  Execute a command as superuser (simulated).',
     theme:    'theme [light|dark|toggle|status]\n  Switch the page theme without leaving the terminal.\n  Persists via localStorage.',
     music:    'music [play|pause|toggle|mute|unmute|status]\n  Drive the page\'s background music control from the shell.',
-    zenith:   'zenith   (aliases: game, play)\n  Launch Zenith Approach, the arcade shooter that runs inside the live starfield.\n  The terminal folds away and comes back with your run summary when you exit.\n  In game: Esc or the dock pauses, the pause menu exits, "Enter the Matrix" switches.',
-    matrix:   'matrix\n  Dissolve the page into digital rain.\n  H opens the controls, Z switches to Zenith Approach, Esc returns here.',
+    zenith:   'zenith   (aliases: game, play, ./game, /Game)\n  Launch Zenith Approach, the arcade shooter that runs inside the live starfield.\n  The terminal folds away and comes back with your run summary when you exit.\n  In game: Esc or the dock pauses, the pause menu exits, "Enter the Matrix" switches.',
+    matrix:   'matrix   (also ./matrix, /Matrix)\n  Dissolve the page into digital rain.\n  H opens the controls, Space pauses, R reseeds, Esc returns here.',
     fx:       'fx [MODE [on|off|toggle]]   |   fx reset\n  Toggle experimental visual effects.\n  Modes: motion, vortex, freeze, audio, zen.\n  Note: `audio` requires music to be playing first (run `music play`).\n  A mode listed as [unavailable] explains why when you try to enable it.\n  Run with no args to list current state.',
     notify:   'notify [-i|-s|-w|-e] TEXT\n  Raise a notification on the page.\n  -i info (default)   -s success   -w warn   -e error\n  Uses the same notification layer the rest of the site speaks through.',
     quote:    'quote\n  Print a random programming quote.',
@@ -7907,6 +7916,9 @@ function preferCanvasFallback() {
   commands.open = async function (args) {
     if (!args.length) return fail('open: missing operand');
     var name = args[0];
+    var expKey = String(name).replace(/^\.?\//, '').toLowerCase();
+    if (expKey === 'game' || expKey === 'zenith' || expKey === 'zenith-approach') return launchExperienceFromShell('zenith');
+    if (expKey === 'matrix') return launchExperienceFromShell('matrix');
     await ensureFileLinks();
     var url = safeExternalUrl(Object.prototype.hasOwnProperty.call(fileLinks, name) ? fileLinks[name] : null);
     if (url) { window.open(url, '_blank', 'noopener,noreferrer'); return 'Opening ' + name + '...'; }
@@ -9044,6 +9056,7 @@ function preferCanvasFallback() {
     if (!outputEl) return;
     printPre('Welcome to SuryaOS 3.1 — In-Page Terminal Emulator');
     printPre('Executable section launchers: ./about  ./projects  ./resume   (protected — edits blocked)');
+    printPre('Experiences: ./game  ./matrix   (also /Game, /Matrix, zenith, matrix)');
     var pageLine = isMusicAvailable()
       ? 'Page controls from the shell: theme · music · fx · notify · stats · calc · quote'
       : 'Page controls from the shell: theme · fx · notify · stats · calc · quote';

@@ -84,6 +84,10 @@
   28% { opacity: 1; clip-path: inset(49.5% 0 49.5% 0 round 8px); filter: blur(1px) brightness(1.7); transform: scaleX(1); }
   100% { opacity: 1; clip-path: inset(0 0 0 0 round 8px); filter: none; transform: none; }
 }
+@media (max-width: 540px) {
+  .zn-root .pause-actions { grid-template-columns: 1fr 1fr; }
+  .zn-root #zn-pauseScreen .pause-actions .btn:first-child { grid-column: 1 / -1; }
+}
 .zn-root .chip-switch .chip-glyph { font-size: 12px; letter-spacing: 0; transition: transform 0.3s ease; }
 .zn-root .chip-switch:hover .chip-glyph,
 .zn-root .chip-switch:focus-visible .chip-glyph { transform: rotate(90deg); }

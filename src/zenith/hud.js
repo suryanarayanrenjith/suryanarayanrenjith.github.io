@@ -116,7 +116,6 @@ export function createHud({ maxHp, root }) {
   const byId = (id) => root.querySelector('#zn-' + id);
   const body = root;
   const overlays = {
-    start: byId('startScreen'),
     over: byId('overScreen'),
     pause: byId('pauseScreen')
   };

@@ -1065,6 +1065,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const SQUARE_SPRITE = makeSquareTexture();
 
     let birthLevel = 1;
+    const birthOrigin = new THREE.Vector2(0, 0);
 
     const STAR_VERT = [
         'attribute float aSize;',
@@ -1077,6 +1078,7 @@ document.addEventListener("DOMContentLoaded", () => {
         'uniform float uSizeScale;',
         'uniform float uOpacity;',
         'uniform float uBirth;',
+        'uniform vec2 uBirthOrigin;',
         'uniform float uTwinkle;',
         'uniform float uTintMix;',
         'uniform vec3 uBase;',
@@ -1098,7 +1100,7 @@ document.addEventListener("DOMContentLoaded", () => {
         '    float seed = fract(aPhase * 7.31 + aRate * 3.17 + aSize * 1.93);',
         '    float t = clamp(uBirth * 1.6 - seed * 0.6, 0.0, 1.0);',
         '    float e = 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t);',
-        '    gl_Position.xy *= e;',
+        '    gl_Position.xy = mix(uBirthOrigin * gl_Position.w, gl_Position.xy, e);',
         '    vAlpha *= smoothstep(0.0, 0.3, t);',
         '  }',
         '}'
@@ -1197,6 +1199,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 uSizeScale: { value: 1 },
                 uOpacity: { value: 0.95 * profile.bright },
                 uBirth: { value: birthLevel },
+                uBirthOrigin: { value: birthOrigin },
                 uTwinkle: { value: profile.twinkleAmp },
                 uTintMix: { value: profile.tint },
                 uRing: { value: profile.ring || 0 },
@@ -1401,6 +1404,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 uSizeScale: { value: 1 },
                 uOpacity: { value: 1 },
                 uBirth: { value: birthLevel },
+                uBirthOrigin: { value: birthOrigin },
                 uTwinkle: { value: 0 },
                 uTintMix: { value: 1 },
                 uRing: { value: 0 },
@@ -2269,6 +2273,9 @@ document.addEventListener('keydown', (event) => {
             shockwaveTime = 1.0;
         },
         setBirth: applyBirth,
+        setBirthOrigin(x, y) {
+            birthOrigin.set(Number(x) || 0, Number(y) || 0);
+        },
         getBirth: () => birthLevel,
         hasBirth: () => useStarShader,
         setThemeOverride(light) {

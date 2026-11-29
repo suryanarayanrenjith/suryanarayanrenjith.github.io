@@ -78,6 +78,14 @@ function birthTo(target, seconds, ease) {
   });
 }
 
+function setBirthOrigin(x, y) {
+  const host = starHost();
+  if (!host || typeof host.setBirthOrigin !== 'function') return;
+  const w = Math.max(1, window.innerWidth);
+  const h = Math.max(1, window.innerHeight);
+  host.setBirthOrigin((x / w) * 2 - 1, 1 - (y / h) * 2);
+}
+
 function settleBirth() {
   const host = starHost();
   if (!host || typeof host.setBirth !== 'function') return;
@@ -142,6 +150,19 @@ function siteMusicIn(ms) {
       try { a.volume = siteMusic.volume; } catch (_) {}
     });
   } else go();
+}
+
+const MODE_FONTS = ['/vendor/fonts/orbitron.css', '/vendor/fonts/share-tech-mono.css'];
+
+function ensureModeFonts() {
+  for (const href of MODE_FONTS) {
+    if (document.querySelector('link[data-zn-font="' + href + '"]')) continue;
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = href;
+    link.setAttribute('data-zn-font', href);
+    document.head.appendChild(link);
+  }
 }
 
 function warmTrack() {
@@ -361,25 +382,29 @@ async function morphFromDock(opts) {
     saved.filter(([el]) => el !== bar).forEach(restoreOne);
   };
   pendingRestore = restore;
-  if (g && !reduced && items.length) {
-    g.fromTo(items, { opacity: 0, y: -10, filter: 'blur(6px)' }, {
-      opacity: 1,
-      y: 0,
-      filter: 'blur(0px)',
-      duration: 0.42,
-      stagger: 0.06,
-      ease: 'power3.out',
-      onComplete() {
-        if (pendingRestore === restore) restore();
-      }
-    });
-  } else {
-    restore();
-  }
   if (header) {
     header.classList.remove('mode-scan');
     void header.offsetWidth;
     header.classList.add('mode-scan');
+  }
+  if (g && !reduced && items.length) {
+    await new Promise((resolve) => {
+      g.fromTo(items, { opacity: 0, y: -10, filter: 'blur(6px)' }, {
+        opacity: 1,
+        y: 0,
+        filter: 'blur(0px)',
+        duration: 0.42,
+        stagger: 0.06,
+        ease: 'power3.out',
+        onComplete() {
+          if (pendingRestore === restore) restore();
+          resolve();
+        },
+        onInterrupt: resolve
+      });
+    });
+  } else {
+    restore();
   }
 }
 
@@ -545,10 +570,10 @@ function shockwave(st) {
   }
 }
 
-async function collapseToCore(st, onPeak) {
+async function collapseToCore(st, onPeak, target) {
   const A = animeLib();
   const { stage } = st;
-  const c = center();
+  const c = target && isFinite(target.x) && isFinite(target.y) ? { x: target.x, y: target.y } : center();
   placeCore(st, c.x, c.y);
   if (!A || reduced) {
     stage.classList.add('is-core');
@@ -690,6 +715,7 @@ async function launchZenith(opts) {
   if (host) {
     try { host.setFlight({ speed: 0.35 }); } catch (_) {}
   }
+  setBirthOrigin(window.innerWidth / 2, window.innerHeight / 2);
   const implode = birthTo(0, 1.6, 'power3.in');
   const pop = popFrame(st);
   if (switching) {
@@ -724,13 +750,20 @@ async function launchZenith(opts) {
   await wait(140);
 
   let peakCoords = center();
+  if (typeof mod.predictZenith === 'function') {
+    const p = mod.predictZenith(window.innerWidth, window.innerHeight);
+    if (p && p.visible) peakCoords = { x: p.x, y: p.y };
+  }
+  const collapseTarget = { x: peakCoords.x, y: peakCoords.y };
   await collapseToCore(st, async () => {
     try {
       game = mod.mountZenith({ light, ...zenithCallbacks() });
       installGuard();
-      const pt = { x: 0, y: 0, visible: true };
-      game.zenithScreen(pt);
-      if (pt.visible) peakCoords = { x: pt.x, y: pt.y };
+      if (typeof mod.predictZenith !== 'function') {
+        const pt = { x: 0, y: 0, visible: true };
+        game.zenithScreen(pt);
+        if (pt.visible) peakCoords = { x: pt.x, y: pt.y };
+      }
       if (game.kind === '2d' && !told2d) {
         told2d = true;
         notify({ type: 'info', key: 'zenith:renderer', title: 'Running in 2D mode', message: 'WebGL 2 is unavailable here, so Zenith Approach is drawing with the 2D canvas fallback.', duration: 6000 });
@@ -739,10 +772,11 @@ async function launchZenith(opts) {
       game = null;
     }
     if (game) {
+      setBirthOrigin(collapseTarget.x, collapseTarget.y);
       shockwave(st);
       birthTo(1, 2.6, 'expo.out');
     }
-  });
+  }, collapseTarget);
   warmEl = null;
   if (!game) {
     st.stage.remove();
@@ -786,6 +820,7 @@ async function exitZenith(next, onResume) {
   if (!pt.visible) Object.assign(pt, center());
   const leaving = game ? game.exit() : Promise.resolve();
   game = null;
+  setBirthOrigin(pt.x, pt.y);
   const implode = birthTo(0, 1.0, 'power2.in');
   if (next === 'matrix') {
     await Promise.all([leaving, implode]);
@@ -906,6 +941,7 @@ async function launchMatrix(opts) {
   if (host) {
     try { host.warpBurst(); host.setFlight({ speed: 9 }); } catch (_) {}
   }
+  ensureModeFonts();
   const modP = import('./matrix.js');
   let dockP;
   if (switching) {
@@ -1185,20 +1221,28 @@ document.addEventListener('click', (e) => {
   setTimeout(() => launch(name), 60);
 });
 
-const SECRET = ['KeyM', 'KeyA', 'KeyT', 'KeyR', 'KeyI', 'KeyX'];
+const SECRETS = [
+  { mode: 'matrix', codes: ['KeyM', 'KeyA', 'KeyT', 'KeyR', 'KeyI', 'KeyX'] },
+  { mode: 'zenith', codes: ['KeyZ', 'KeyE', 'KeyN', 'KeyI', 'KeyT', 'KeyH'] }
+];
+const SECRET_MAX = Math.max(...SECRETS.map((s) => s.codes.length));
 let secretBuffer = [];
 window.addEventListener('keydown', (e) => {
-  if (active || busy || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (active || busy || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   const t = e.target;
   if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) {
     secretBuffer = [];
     return;
   }
   secretBuffer.push(e.code);
-  if (secretBuffer.length > SECRET.length) secretBuffer.shift();
-  if (secretBuffer.length === SECRET.length && SECRET.every((c, i) => secretBuffer[i] === c)) {
-    secretBuffer = [];
-    launch('matrix');
+  if (secretBuffer.length > SECRET_MAX) secretBuffer.shift();
+  for (const secret of SECRETS) {
+    const tail = secretBuffer.slice(-secret.codes.length);
+    if (tail.length === secret.codes.length && secret.codes.every((c, i) => tail[i] === c)) {
+      secretBuffer = [];
+      launch(secret.mode);
+      return;
+    }
   }
 });
 
