@@ -4183,6 +4183,21 @@ syncCursorMode();
           document.body.classList.add('loaded');
       };
 
+      if (window.SuryaIntro && typeof window.SuryaIntro.play === 'function') {
+          const musicPopup = document.getElementById('music-popup');
+          const popupShown = !!(musicPopup && musicPopup.style.display === 'flex');
+          let handedOff = false;
+          try {
+              handedOff = window.SuryaIntro.play({ popup: popupShown, preloader: preloader, onDone: dismiss });
+          } catch (err) {
+              handedOff = false;
+          }
+          if (handedOff) {
+              setTimeout(dismiss, 14000);
+              return;
+          }
+      }
+
       if (typeof anime === 'undefined' || typeof Letterize === 'undefined') {
           dismiss();
           return;

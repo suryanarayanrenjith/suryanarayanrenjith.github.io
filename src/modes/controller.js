@@ -469,7 +469,7 @@ const CORNER_STAR_SIZE = 9;
 function buildStage(initials, name, opts) {
   const o = opts || {};
   const stage = document.createElement('div');
-  stage.className = 'launch-stage' + (o.cosmic ? ' is-cosmic' : '') + (o.bare ? ' is-bare' : '');
+  stage.className = 'launch-stage' + (o.cosmic ? ' is-cosmic' : '') + (o.bare ? ' is-bare' : '') + (o.intro ? ' is-intro' : '');
   stage.setAttribute('aria-hidden', 'true');
   stage.innerHTML =
     '<div class="launch-veil"></div>' +
@@ -838,6 +838,128 @@ async function expandFromCore(st, x, y, opts) {
   out.to(frame, { opacity: 0, y: -30, scale: 0.97, duration: 0.5, ease: 'power3.in' }, 0.1);
   out.to(q('.launch-veil'), { opacity: 0, duration: 0.55, ease: 'power2.out' }, 0.26);
   await timelineDone(out);
+}
+
+let introRunning = null;
+
+function whenStarHost(ms) {
+  return new Promise((resolve) => {
+    const t0 = performance.now();
+    const tick = () => {
+      const h = starHost();
+      if (h || performance.now() - t0 > ms) {
+        resolve(h);
+        return;
+      }
+      requestAnimationFrame(tick);
+    };
+    tick();
+  });
+}
+
+async function foldIntro(st, reveal) {
+  const g = gsapLib();
+  const { stage } = st;
+  const q = (s) => stage.querySelector(s);
+  const qa = (s) => stage.querySelectorAll(s);
+  const out = g.timeline();
+  tweenCorners(out, st, edgeRect(), CORNER_EDGE_SIZE, { duration: 0.7, ease: 'expo.inOut' }, 0, 0.03);
+  out.to(cornerEls(st), { opacity: 0, duration: 0.3, ease: 'power2.in' }, 0.55);
+  out.to(qa('.preloader-line, .preloader-rule'), { width: 0, opacity: 0, duration: 0.36, ease: 'power3.in' }, 0.06);
+  out.to(qa('.preloader-particle'), { opacity: 0, scale: 0, duration: 0.42, ease: 'power2.in', stagger: { each: 0.012, from: 'edges' } }, 0.04);
+  out.to(q('.launch-frame'), { opacity: 0, y: -30, scale: 0.97, duration: 0.42, ease: 'power3.in' }, 0.06);
+  out.add(reveal, 0.4);
+  out.to(q('.launch-veil'), { opacity: 0, duration: 0.6, ease: 'power2.out' }, 0.4);
+  await timelineDone(out);
+}
+
+function diveIntoStarfield(st, c, host) {
+  const g = gsapLib();
+  const { stage } = st;
+  const q = (s) => stage.querySelector(s);
+  const qa = (s) => stage.querySelectorAll(s);
+  const core = q('.launch-core');
+  const tl = g.timeline({ delay: 0.22 });
+  tl.to(qa('.core-ring'), { opacity: 0, duration: 0.42, ease: 'power2.in', stagger: 0.05 }, 0);
+  tl.fromTo(q('.launch-rays'), { scale: 3.4, opacity: 0, rotation: 16 }, { scale: 0.06, opacity: 0.85, rotation: -4, duration: 0.95, ease: 'power3.in' }, 0);
+  tl.to(q('.launch-rays'), { opacity: 0, duration: 0.18 }, 0.9);
+  tl.to(core, { scale: 0.035, duration: 1.05, ease: 'power4.in' }, 0.04);
+  tl.add(() => stage.classList.add('is-behind'), 0.6);
+  tl.to(core, { opacity: 0, duration: 0.22, ease: 'power1.in' }, 0.92);
+  tl.add(() => {
+    if (host) {
+      setBirthOrigin(c.x, c.y);
+      try { host.warpBurst(); } catch (_) {}
+      birthTo(1, 2.6, 'power2.out');
+    } else {
+      shockwave(st);
+    }
+  }, 1.0);
+  return timelineDone(tl);
+}
+
+async function runSiteIntro(st, o) {
+  const c = center();
+  let revealed = false;
+  const reveal = () => {
+    if (revealed) return;
+    revealed = true;
+    st.stage.classList.add('is-revealed');
+    if (typeof o.onDone === 'function') {
+      try { o.onDone(); } catch (_) {}
+    }
+  };
+  let host = null;
+  try {
+    const hostReady = o.popup ? Promise.resolve() : whenStarHost(1500).then((h) => {
+      if (h && typeof h.setBirth === 'function' && !(typeof h.isFrozen === 'function' && h.isFrozen())) {
+        host = h;
+        setBirthOrigin(c.x, c.y);
+        birthTo(0, 0);
+      }
+    });
+    const fonts = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
+    await Promise.race([fonts, wait(350)]);
+    const pop = popFrame(st);
+    let progress = 8;
+    const stopProgress = runProgress(st.pct, () => progress);
+    const ramp = [setTimeout(() => { progress = 44; }, 500), setTimeout(() => { progress = 81; }, 1250)];
+    await Promise.all([pop.finished, wait(2200), hostReady]);
+    progress = 100;
+    await wait(360);
+    ramp.forEach(clearTimeout);
+    stopProgress();
+    pop.stopDecode();
+    if (o.popup) {
+      await foldIntro(st, reveal);
+    } else {
+      let diving = Promise.resolve();
+      await collapseToCore(st, () => {
+        reveal();
+        diving = diveIntoStarfield(st, c, host);
+      }, c);
+      await diving;
+      await wait(300);
+    }
+  } finally {
+    reveal();
+    st.stage.remove();
+    if (host && host.getBirth() < 1) settleBirth();
+  }
+}
+
+function playSiteIntro(opts) {
+  const o = opts || {};
+  if (introRunning || !gsapLib() || reduced) return false;
+  let st;
+  try {
+    st = buildStage(['S', 'R'], 'SURYANARAYAN RENJITH', { intro: true });
+  } catch (_) {
+    return false;
+  }
+  if (o.preloader) o.preloader.style.display = 'none';
+  introRunning = runSiteIntro(st, o).catch(() => {}).then(() => { introRunning = null; });
+  return true;
 }
 
 function assembleHud() {
@@ -1330,6 +1452,10 @@ export async function launch(name) {
   if (name !== 'zenith' && name !== 'matrix') return false;
   if (busy) return false;
   if (name === 'zenith' && active !== 'zenith') primeTrack();
+  if (introRunning) {
+    await introRunning;
+    if (busy) return false;
+  }
   if (active) {
     if (active === name) return false;
     return switchTo(name);
@@ -1469,6 +1595,13 @@ if (pending) {
     mo.observe(body, { attributes: true, attributeFilter: ['class'] });
     setTimeout(() => { mo.disconnect(); go(); }, 9000);
   }
+}
+
+const intro = { play: playSiteIntro, running: () => !!introRunning };
+try {
+  Object.defineProperty(window, 'SuryaIntro', { value: Object.freeze(intro), configurable: false });
+} catch (_) {
+  window.SuryaIntro = intro;
 }
 
 const api = { launch, exit, active: () => active, busy: () => busy };
