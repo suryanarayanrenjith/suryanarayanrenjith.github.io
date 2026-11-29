@@ -31,16 +31,17 @@ export const MATRIX_PANEL = `
     <button type="button" class="mx-toggle" data-mx="glitch" aria-pressed="false"><span class="mx-toggle-label">Glitch</span><span class="mx-state">Off</span><kbd>G</kbd></button>
     <button type="button" class="mx-toggle is-on" data-mx="depth" aria-pressed="true"><span class="mx-toggle-label">Depth</span><span class="mx-state">On</span><kbd>D</kbd></button>
     <button type="button" class="mx-toggle is-on" data-mx="mouse" aria-pressed="true"><span class="mx-toggle-label">Cursor glow</span><span class="mx-state">On</span><kbd>M</kbd></button>
+    <button type="button" class="mx-toggle" data-mx="sound" aria-pressed="false"><span class="mx-toggle-label">Soundtrack</span><span class="mx-state">Off</span><kbd>S</kbd></button>
     <button type="button" class="mx-toggle" data-mx="reset"><span class="mx-toggle-label">Reseed rain</span><span class="mx-state"></span><kbd>R</kbd></button>
   </div>
   <div class="mx-actions">
     <button type="button" class="mx-btn ghost" data-mx="exit"><span class="mx-btn-glyph" aria-hidden="true">&#8617;</span> Exit<kbd>Esc</kbd></button>
   </div>
 </div>
-<div class="mx-hints" id="mx-hints">Space pause &middot; H menu &middot; G glitch &middot; D depth &middot; M cursor &middot; R reseed &middot; Click ripple &middot; Esc exit</div>
+<div class="mx-hints" id="mx-hints">Space pause &middot; H menu &middot; S sound &middot; G glitch &middot; D depth &middot; M cursor &middot; R reseed &middot; Click ripple &middot; Esc exit</div>
 `;
 
-export function createMatrixRain({ canvas, root, light, onExit, onSwitch }) {
+export function createMatrixRain({ canvas, root, light, audio, onExit, onSwitch }) {
   const ac = new AbortController();
   const signal = ac.signal;
   const ctx = canvas.getContext('2d', { alpha: false });
@@ -299,11 +300,14 @@ export function createMatrixRain({ canvas, root, light, onExit, onSwitch }) {
     set('glitch', C.glitch ? 'On' : 'Off', C.glitch);
     set('depth', C.depth ? 'On' : 'Off', C.depth);
     set('mouse', C.mouse ? 'On' : 'Off', C.mouse);
+    const sound = !!(audio && audio.isOn());
+    set('sound', sound ? 'On' : 'Off', sound);
   }
 
   let panelOpen = false;
   function togglePanel(force) {
     panelOpen = typeof force === 'boolean' ? force : !panelOpen;
+    if (panelOpen) sync();
     panel.hidden = false;
     panel.classList.toggle('open', panelOpen);
     if (!panelOpen) {
@@ -313,10 +317,11 @@ export function createMatrixRain({ canvas, root, light, onExit, onSwitch }) {
   }
 
   const actions = {
-    pause() { C.paused = !C.paused; sync(); },
-    glitch() { C.glitch = !C.glitch; sync(); },
+    pause() { C.paused = !C.paused; if (audio) audio.pause(C.paused); sync(); },
+    glitch() { C.glitch = !C.glitch; if (audio) audio.glitch(C.glitch); sync(); },
     depth() { C.depth = !C.depth; initColumns(); sync(); },
     mouse() { C.mouse = !C.mouse; sync(); },
+    sound() { if (audio) audio.toggle(); sync(); },
     reset() { initColumns(); },
     exit() { if (onExit) onExit(); },
     zenith() { if (onSwitch) onSwitch('zenith'); }
@@ -328,8 +333,8 @@ export function createMatrixRain({ canvas, root, light, onExit, onSwitch }) {
     const fn = actions[b.getAttribute('data-mx')];
     if (fn) fn();
   }, { signal });
-  panel.querySelector('#mx-speed').addEventListener('change', (e) => { C.speed = +e.target.value; }, { signal });
-  panel.querySelector('#mx-density').addEventListener('change', (e) => { C.density = +e.target.value; initColumns(); }, { signal });
+  panel.querySelector('#mx-speed').addEventListener('change', (e) => { C.speed = +e.target.value; if (audio) audio.speed(C.speed); }, { signal });
+  panel.querySelector('#mx-density').addEventListener('change', (e) => { C.density = +e.target.value; if (audio) audio.density(C.density); initColumns(); }, { signal });
   panel.querySelector('#mx-trail').addEventListener('change', (e) => { C.trail = +e.target.value; }, { signal });
 
   window.addEventListener('keydown', (e) => {
@@ -342,6 +347,7 @@ export function createMatrixRain({ canvas, root, light, onExit, onSwitch }) {
     else if (k === 'g') actions.glitch();
     else if (k === 'd') actions.depth();
     else if (k === 'm') actions.mouse();
+    else if (k === 's') actions.sound();
     else if (k === 'z') actions.zenith();
     else if (k === 'r') actions.reset();
     else if (k === 'escape') { e.preventDefault(); actions.exit(); }
@@ -352,6 +358,7 @@ export function createMatrixRain({ canvas, root, light, onExit, onSwitch }) {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     ripples.push({ x: e.clientX, y: e.clientY, t: performance.now() });
     if (ripples.length > 6) ripples.shift();
+    if (audio) audio.ping(e.clientX / Math.max(1, W), e.clientY / Math.max(1, H));
   }, { signal });
   let resizeQueued = false;
   window.addEventListener('resize', () => {
@@ -360,6 +367,7 @@ export function createMatrixRain({ canvas, root, light, onExit, onSwitch }) {
     requestAnimationFrame(() => { resizeQueued = false; resize(); });
   }, { signal });
 
+  sync();
   resize();
   reveal = reduced ? 1 : 0;
   prev = performance.now();

@@ -21,6 +21,8 @@ let hudShown = false;
 let savedItemStyles = null;
 let pendingRestore = null;
 let primedTrack = null;
+let score = null;
+let primedAudio = null;
 const birthState = { v: 1 };
 const siteMusic = { wasPlaying: false, volume: 1, raf: 0, fading: false };
 
@@ -143,6 +145,7 @@ function siteMusicIn(ms) {
     return;
   }
   try { a.volume = 0; } catch (_) {}
+  try { a.muted = false; } catch (_) {}
   let p = null;
   try { p = a.play(); } catch (_) {}
   const go = () => {
@@ -153,8 +156,71 @@ function siteMusicIn(ms) {
     p.then(go, () => {
       window.__bgmModeHandoff = false;
       try { a.volume = siteMusic.volume; } catch (_) {}
+      try { if (window.SuryaMusic) window.SuryaMusic.arm(); } catch (_) {}
     });
   } else go();
+}
+
+function primeMatrixAudio() {
+  if (primedAudio) return;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  try {
+    primedAudio = new Ctx();
+    const r = primedAudio.resume();
+    if (r && typeof r.catch === 'function') r.catch(() => {});
+  } catch (_) {
+    primedAudio = null;
+  }
+}
+
+function takeMatrixAudio() {
+  const c = primedAudio;
+  primedAudio = null;
+  return c;
+}
+
+function releaseMatrixAudio() {
+  const c = takeMatrixAudio();
+  if (!c) return;
+  try {
+    const p = c.close();
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+  } catch (_) {}
+}
+
+function matrixSoundWanted() {
+  try {
+    const own = sessionStorage.getItem('matrixSoundtrack');
+    if (own === 'on') return true;
+    if (own === 'off') return false;
+    return sessionStorage.getItem('musicPlaying') === 'true';
+  } catch (_) {
+    return false;
+  }
+}
+
+function matrixAudioBridge() {
+  return {
+    isOn: () => !!(score && score.isOn()),
+    toggle() {
+      if (!score) return false;
+      const turnOn = !score.isOn();
+      if (turnOn) {
+        siteMusicOut(700);
+        score.start(1600);
+      } else {
+        score.setMuted(true);
+      }
+      try { sessionStorage.setItem('matrixSoundtrack', turnOn ? 'on' : 'off'); } catch (_) {}
+      return turnOn;
+    },
+    ping(x, y) { if (score) score.ping(x, y); },
+    glitch(on) { if (score) score.setGlitch(on); },
+    speed(v) { if (score) score.setSpeed(v); },
+    density(v) { if (score) score.setDensity(v); },
+    pause(on) { if (score) score.setPaused(on); }
+  };
 }
 
 const MODE_FONTS = ['/vendor/fonts/orbitron.css', '/vendor/fonts/share-tech-mono.css'];
@@ -1242,6 +1308,7 @@ async function launchMatrix(opts) {
   }
   ensureModeFonts();
   const modP = import('./matrix.js');
+  const scoreP = import('./matrix-music.js').catch(() => null);
   let dockP;
   if (switching) {
     ensureDock();
@@ -1277,8 +1344,17 @@ async function launchMatrix(opts) {
       try { host.setFlight(null); } catch (_) {}
     }
     await dockP;
+    releaseMatrixAudio();
     await abortLaunch('Matrix could not load', 'The rain module failed to download. Check your connection and try again.');
     return;
+  }
+
+  const scoreMod = await scoreP;
+  score = scoreMod ? scoreMod.createMatrixScore({ context: takeMatrixAudio() }) : null;
+  if (!scoreMod) releaseMatrixAudio();
+  if (score && matrixSoundWanted()) {
+    siteMusicOut(900);
+    score.start(2600);
   }
 
   rainRoot = document.createElement('div');
@@ -1289,6 +1365,7 @@ async function launchMatrix(opts) {
     canvas: rainRoot.querySelector('.mx-canvas'),
     root: rainRoot,
     light,
+    audio: matrixAudioBridge(),
     onExit: () => exit(),
     onSwitch: (to) => launch(to)
   });
@@ -1344,10 +1421,15 @@ async function exitMatrix(next, onResume) {
   const host = starHost();
   const draining = rain ? rain.drain() : Promise.resolve();
   const dockOut = next === 'site' ? morphFromDock() : Promise.resolve();
+  if (score) {
+    score.stop(next === 'zenith' ? 450 : 1100);
+    score = null;
+  }
   if (host && next !== 'zenith') {
     try { host.warpBurst(); } catch (_) {}
   }
   await draining;
+  if (next !== 'zenith') siteMusicIn(1800);
   if (rain) rain.dispose();
   rain = null;
   if (rainRoot) {
@@ -1415,7 +1497,6 @@ async function switchTo(name) {
       await exitZenith('matrix');
       emit('zenith', false);
       active = 'matrix';
-      siteMusicIn(1600);
       await launchMatrix({ switching: true });
     } else if (from === 'matrix' && name === 'zenith') {
       await exitMatrix('zenith');
@@ -1452,9 +1533,13 @@ export async function launch(name) {
   if (name !== 'zenith' && name !== 'matrix') return false;
   if (busy) return false;
   if (name === 'zenith' && active !== 'zenith') primeTrack();
+  if (name === 'matrix' && active !== 'matrix') primeMatrixAudio();
   if (introRunning) {
     await introRunning;
-    if (busy) return false;
+    if (busy) {
+      if (name === 'matrix') releaseMatrixAudio();
+      return false;
+    }
   }
   if (active) {
     if (active === name) return false;
@@ -1524,9 +1609,11 @@ document.addEventListener('click', (e) => {
   e.preventDefault();
   const name = trigger.getAttribute('data-launch');
   if (name === 'zenith' && !active && !busy) primeTrack();
+  if (name === 'matrix' && !active && !busy) primeMatrixAudio();
   setTimeout(() => {
     launch(name).then((ok) => {
       if (!ok && active !== 'zenith') releaseTrack();
+      if (!ok && active !== 'matrix') releaseMatrixAudio();
     });
   }, 60);
 });
