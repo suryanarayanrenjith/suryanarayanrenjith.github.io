@@ -38,7 +38,7 @@ export const MATRIX_PANEL = `
     <button type="button" class="mx-btn ghost" data-mx="exit"><span class="mx-btn-glyph" aria-hidden="true">&#8617;</span> Exit<kbd>Esc</kbd></button>
   </div>
 </div>
-<div class="mx-hints" id="mx-hints">Space pause &middot; H menu &middot; S sound &middot; G glitch &middot; D depth &middot; M cursor &middot; R reseed &middot; Click ripple &middot; Esc exit</div>
+<div class="mx-hints" id="mx-hints">Space pause &middot; H menu &middot; S sound &middot; G glitch &middot; D depth &middot; M cursor &middot; R reseed &middot; Click &amp; drag bends the music &middot; Esc exit</div>
 `;
 
 export function createMatrixRain({ canvas, root, light, audio, onExit, onSwitch }) {
@@ -352,14 +352,38 @@ export function createMatrixRain({ canvas, root, light, audio, onExit, onSwitch 
     else if (k === 'r') actions.reset();
     else if (k === 'escape') { e.preventDefault(); actions.exit(); }
   }, { capture: true, signal });
-  window.addEventListener('pointermove', (e) => { mx = e.clientX; my = e.clientY; }, { passive: true, signal });
+  let pressing = false;
+  let lastTrail = 0;
+  const unit = (e) => [e.clientX / Math.max(1, W), e.clientY / Math.max(1, H)];
+  window.addEventListener('pointermove', (e) => {
+    mx = e.clientX;
+    my = e.clientY;
+    if (!pressing) return;
+    if (audio) audio.drag(...unit(e));
+    const now = performance.now();
+    if (now - lastTrail > 140) {
+      lastTrail = now;
+      ripples.push({ x: e.clientX, y: e.clientY, t: now });
+      if (ripples.length > 6) ripples.shift();
+    }
+  }, { passive: true, signal });
   document.documentElement.addEventListener('mouseleave', () => { mx = my = -9999; }, { signal });
   canvas.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     ripples.push({ x: e.clientX, y: e.clientY, t: performance.now() });
     if (ripples.length > 6) ripples.shift();
-    if (audio) audio.ping(e.clientX / Math.max(1, W), e.clientY / Math.max(1, H));
+    pressing = true;
+    lastTrail = performance.now();
+    if (audio) audio.press(...unit(e));
   }, { signal });
+  const letGo = () => {
+    if (!pressing) return;
+    pressing = false;
+    if (audio) audio.release();
+  };
+  window.addEventListener('pointerup', letGo, { signal });
+  window.addEventListener('pointercancel', letGo, { signal });
+  window.addEventListener('blur', letGo, { signal });
   let resizeQueued = false;
   window.addEventListener('resize', () => {
     if (resizeQueued) return;

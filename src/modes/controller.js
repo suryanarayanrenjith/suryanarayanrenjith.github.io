@@ -216,6 +216,9 @@ function matrixAudioBridge() {
       return turnOn;
     },
     ping(x, y) { if (score) score.ping(x, y); },
+    press(x, y) { if (score) score.press(x, y); },
+    drag(x, y) { if (score) score.drag(x, y); },
+    release() { if (score) score.release(); },
     glitch(on) { if (score) score.setGlitch(on); },
     speed(v) { if (score) score.setSpeed(v); },
     density(v) { if (score) score.setDensity(v); },
