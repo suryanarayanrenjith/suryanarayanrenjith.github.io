@@ -26,6 +26,37 @@
   <link rel="preconnect" href="https://surya-verify.vercel.app" crossorigin>
   <link rel="preconnect" href="https://img.surya-ops.workers.dev" crossorigin>
 
+  <script defer src="/lib/tf-fix-blocker.js"></script>
+  
+  <script>
+  (function () {
+    var last = null;
+    try { last = window.localStorage.getItem('resumeBgLast'); } catch (_) {}
+    var url = 'https://img.surya-ops.workers.dev/' + (last && /^[a-z0-9-]{3,40}$/.test(last) ? '?not=' + last : '');
+    var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 20000);
+    var init = { mode: 'cors', credentials: 'omit', referrerPolicy: 'strict-origin' };
+    if (ctrl) init.signal = ctrl.signal;
+    window.__resumeBg = fetch(url, init).then(function (res) {
+      var type = res.headers.get('content-type') || '';
+      if (!res.ok || type.indexOf('image/') !== 0) throw new Error('bg ' + res.status);
+      var id = /\/i\/([a-z0-9-]{3,40})$/.exec(res.url || '');
+      if (id) { try { window.localStorage.setItem('resumeBgLast', id[1]); } catch (_) {} }
+      return res.blob();
+    }).then(function (blob) {
+      if (!blob || blob.size < 2048) throw new Error('bg empty');
+      var src = URL.createObjectURL(blob);
+      var img = new Image();
+      img.decoding = 'async';
+      var loaded = new Promise(function (resolve, reject) { img.onload = resolve; img.onerror = reject; });
+      img.src = src;
+      var decoded = typeof img.decode === 'function' ? img.decode()['catch'](function () { return loaded; }) : loaded;
+      return decoded.then(function () { window.__resumeBgImg = img; return src; }, function (err) { URL.revokeObjectURL(src); throw err; });
+    });
+    window.__resumeBg.then(function () { clearTimeout(timer); }, function () { clearTimeout(timer); });
+  })();
+  </script>
+
   <script>
   (function(){
     var s='input,textarea,select,[contenteditable]';
@@ -48,8 +79,6 @@
   <script src="/vendor/firebase-auth-compat.min.js"></script>
   <script src="/vendor/firebase-firestore-compat.min.js"></script>
   <script src="/vendor/crypto-js.min.js"></script>
-  <script>self.regeneratorRuntime = self.regeneratorRuntime;</script>
-  <script defer src="/vendor/tfjs.min.js"></script>
   <script>
   (function(){
     var origDP = Object.defineProperty;
@@ -87,36 +116,26 @@
   <script>
   (function () {
     var preloader = document.getElementById('preloader');
+    var body = document.body;
     var hidden = false;
     function hidePreloader() {
       if (hidden || !preloader) return;
       hidden = true;
       preloader.style.opacity = '0';
-      setTimeout(function () { preloader.style.display = 'none'; document.body.style.overflow = 'auto'; }, 500);
+      setTimeout(function () { preloader.style.display = 'none'; body.style.overflow = 'auto'; }, 500);
     }
-    var cap = setTimeout(hidePreloader, 4500);
-    var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
-    var abortTimer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 20000);
-    function finish() { clearTimeout(abortTimer); clearTimeout(cap); hidePreloader(); }
-    var init = { mode: 'cors', credentials: 'omit', referrerPolicy: 'strict-origin' };
-    if (ctrl) init.signal = ctrl.signal;
-    fetch('https://img.surya-ops.workers.dev/', init).then(function (res) {
-      var type = res.headers.get('content-type') || '';
-      if (!res.ok || type.indexOf('image/') !== 0) throw new Error('bg ' + res.status);
-      return res.blob();
-    }).then(function (blob) {
-      if (!blob || blob.size < 2048) throw new Error('bg empty');
-      var url = URL.createObjectURL(blob);
-      var img = new Image();
-      img.decoding = 'async';
-      img.onload = function () {
-        document.documentElement.style.setProperty('--resume-bg', 'url("' + url + '")');
-        requestAnimationFrame(function () { document.body.classList.add('bg-ready'); });
-        finish();
-      };
-      img.onerror = function () { URL.revokeObjectURL(url); finish(); };
-      img.src = url;
-    })['catch'](finish);
+    function show(src) {
+      document.documentElement.style.setProperty('--resume-bg', 'url("' + src + '")');
+      if (!hidden) body.classList.add('bg-instant');
+      requestAnimationFrame(function () {
+        body.classList.add('bg-ready');
+        requestAnimationFrame(function () { requestAnimationFrame(hidePreloader); });
+      });
+    }
+    var job = window.__resumeBg;
+    if (!job || typeof job.then !== 'function') { hidePreloader(); return; }
+    var cap = setTimeout(hidePreloader, 6000);
+    job.then(function (src) { clearTimeout(cap); show(src); }, function () { clearTimeout(cap); hidePreloader(); });
   })();
   </script>
 

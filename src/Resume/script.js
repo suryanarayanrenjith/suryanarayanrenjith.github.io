@@ -77,146 +77,36 @@ if (hostname === "is-a.dev" || hostname.endsWith(".is-a.dev")) {
   initializeFirebase();
 }
 
-const scalerMean = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-const scalerStd  = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
-
-let model = null;
-let modelPromise = null;
-
-function whenTensorFlowReady(timeoutMs = 20000) {
-  const ready = () => window.tf && typeof window.tf.loadLayersModel === 'function';
-  if (ready()) return Promise.resolve(window.tf);
-  return new Promise((resolve, reject) => {
-    const deadline = Date.now() + timeoutMs;
-    (function poll() {
-      if (ready()) return resolve(window.tf);
-      if (Date.now() > deadline) return reject(new Error('TensorFlow.js unavailable'));
-      setTimeout(poll, 50);
-    })();
-  });
-}
-
-async function loadModel() {
-  if (model) return model;
-  if (!modelPromise) {
-    modelPromise = (async () => {
-      const tfjs = await whenTensorFlowReady();
-      model = await tfjs.loadLayersModel('https://model.surya-ops.workers.dev/model.json');
-      return model;
-    })();
-    modelPromise.catch(() => { modelPromise = null; });
-  }
-  return modelPromise;
-}
-
-function computeEntropy(s) {
-  if (s.length === 0) return 0;
-  const freq = {};
-  for (const char of s) {
-    freq[char] = (freq[char] || 0) + 1;
-  }
-  let entropy = 0;
-  for (const char in freq) {
-    const p = freq[char] / s.length;
-    entropy -= p * Math.log2(p);
-  }
-  return entropy;
-}
-
-function extractFeatures(email) {
-  email = email.trim().toLowerCase();
-  let local = '', domain = '';
-  if (email.includes('@')) {
-    [local, domain] = email.split('@');
-  } else {
-    return new Array(15).fill(0);
-  }
-  const isGmail = (domain === 'gmail.com') ? 1 : 0;
-  const isGooglemail = (domain === 'googlemail.com') ? 1 : 0;
-  const plusPresent = local.includes('+') ? 1 : 0;
-  const segments = local.split('.');
-  const numSegments = segments.length;
-  const avgSegLength = segments.reduce((sum, seg) => sum + seg.length, 0) / numSegments;
-  const digitMatches = local.match(/\d/g) || [];
-  const letterMatches = local.match(/[a-z]/g) || [];
-  const countDigits = digitMatches.length;
-  const countLetters = letterMatches.length;
-  const digitLetterRatio = (countLetters > 0) ? countDigits / countLetters : 0;
-  const localLength = local.length;
-  const numDots = numSegments - 1;
-  const specialMatches = local.match(/[^a-z0-9.+_-]/g) || [];
-  const specialCount = specialMatches.length;
-  const domainLength = domain.length;
-  const countUnderscores = (local.match(/_/g) || []).length;
-  const countHyphens = (local.match(/-/g) || []).length;
-  const localEntropy = computeEntropy(local);
-  return [
-    isGmail,
-    isGooglemail,
-    plusPresent,
-    numSegments,
-    avgSegLength,
-    digitLetterRatio,
-    localLength,
-    countDigits,
-    countLetters,
-    numDots,
-    specialCount,
-    domainLength,
-    countUnderscores,
-    countHyphens,
-    localEntropy
-  ];
-}
-
-function scaleFeatures(features) {
-  return features.map((val, i) => (val - scalerMean[i]) / scalerStd[i]);
-}
+const EMAIL_CHECK_URL = 'https://model.surya-ops.workers.dev/check';
+const EMAIL_CHECK_TIMEOUT_MS = 12000;
 
 async function checkDisposable(email) {
-  const lowerEmail = email.toLowerCase();
-
-  if (lowerEmail.endsWith('@googlemail.com')) {
-    return true;
-  }
-
-  if (lowerEmail.endsWith('@gmail.com')) {
-    const localPart = email.split('@')[0];
-    if (localPart.includes('+')) {
-      return true;
-    }
-  }
-
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), EMAIL_CHECK_TIMEOUT_MS) : 0;
   try {
-    const response = await fetch(`https://disposable.debounce.io/?email=${encodeURIComponent(email)}`);
+    const response = await fetch(EMAIL_CHECK_URL, {
+      method: 'POST',
+      mode: 'cors',
+      credentials: 'omit',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: email.trim().toLowerCase() }),
+      signal: controller ? controller.signal : undefined
+    });
     if (!response.ok) {
-      throw new Error("API response not OK");
+      throw new Error('Email check failed');
     }
     const data = await response.json();
-    if (data.disposable === "true") {
-      return true;
+    if (!data || typeof data.disposable !== 'boolean') {
+      throw new Error('Email check failed');
     }
-  } catch (error) {
-    return true;
-  }
-
-  if (lowerEmail.endsWith('@gmail.com')) {
-    try {
-      if (!model) await loadModel();
-      const features = extractFeatures(email);
-      const scaledFeatures = scaleFeatures(features);
-
-      const prediction = tf.tidy(() => {
-        const inputTensor = tf.tensor2d([scaledFeatures]);
-        return model.predict(inputTensor).dataSync()[0];
-      });
-      if (prediction >= 0.5) {
-        return true;
-      }
-    } catch (error) {
+    if (data.reason === 'verification_unavailable') {
+      throw new Error('Email verification unavailable');
     }
+    return data.disposable;
+  } finally {
+    if (timer) clearTimeout(timer);
   }
-  return false;
 }
 
 const authChoiceContainer = document.getElementById('auth-choice');

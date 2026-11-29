@@ -34,7 +34,6 @@
   },
   "_dependencyNotes": {
     "policy": "Exact pins, no ranges. Every entry below replaces a specific CDN URL the site used to load, and the build reproduces those artifacts byte-for-byte. A silent minor bump would break that guarantee, so upgrades are deliberate.",
-    "tensorflow": "Pinned to 4.22.0, the version Contact used to request from jsdelivr. Resume previously used an unpinned CDN URL; both now share the vendored copy.",
     "animejs": "MUST stay on 3.x. v4 dropped the global `anime` object and the anime({targets}) / .timeline / .stagger / .random API that index.html and script.js are written against.",
     "three-r128": "Alias of three@0.128.0 for Contact/script.js, which uses renderer.outputEncoding and THREE.sRGBEncoding — deprecated in r152 and removed in r162.",
     "three": "0.168.0 for index.html/script.js — the exact release previously imported from cdnjs."
@@ -45,7 +44,6 @@
     "@fontsource/share-tech-mono": "5.3.0",
     "@fontsource/space-mono": "5.3.0",
     "@fortawesome/fontawesome-free": "6.6.0",
-    "@tensorflow/tfjs": "4.22.0",
     "animejs": "3.2.2",
     "crypto-js": "4.2.0",
     "firebase": "11.1.0",

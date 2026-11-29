@@ -220,9 +220,6 @@ async function main() {
     await note('three (Contact)', 'three-r128',
         await copyVerbatim(pkgFile('three-r128', 'build', 'three.min.js'), 'three-r128.min.js'));
 
-    await note('@tensorflow/tfjs', '@tensorflow/tfjs',
-        await copyVerbatim(pkgFile('@tensorflow', 'tfjs', 'dist', 'tf.min.js'), 'tfjs.min.js'));
-
     let fbBytes = 0;
     for (const name of ['firebase-app-compat', 'firebase-auth-compat', 'firebase-firestore-compat']) {
         fbBytes += await copyVerbatim(pkgFile('firebase', `${name}.js`), `${name}.min.js`);

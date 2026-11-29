@@ -208,11 +208,11 @@ const CSP_PAGES = {
     'Goto/index.html': { connect: [VERIFY, API] },
     'curl/index.html': { connect: [] },
     'Contact/index.html': {
-        connect: [VERIFY, MODEL, 'https://disposable.debounce.io']
+        connect: [VERIFY, MODEL]
     },
     'Resume/index.html': {
         connect: [
-            API, VERIFY, MODEL, 'https://img.surya-ops.workers.dev', 'https://disposable.debounce.io',
+            API, VERIFY, MODEL, 'https://img.surya-ops.workers.dev',
             'https://identitytoolkit.googleapis.com', 'https://securetoken.googleapis.com',
             'https://firestore.googleapis.com', 'https://content-firebaseappcheck.googleapis.com',
             'https://www.google.com/recaptcha/'

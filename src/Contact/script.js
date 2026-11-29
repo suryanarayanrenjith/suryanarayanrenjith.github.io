@@ -70,8 +70,8 @@ const DELIVERABLE_INTENTS = new Set(["Project request", "Bug report"]);
 const REFERENCE_INTENTS = new Set(["Project request", "Bug report"]);
 const CONTACT_API_URL = "https://surya-verify.vercel.app/api/contact.js";
 const CONTACT_ALLOWED_ORIGIN = "https://surya.is-a.dev";
-const DISPOSABLE_SCALER_MEAN = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-const DISPOSABLE_SCALER_STD = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
+const EMAIL_CHECK_URL = "https://model.surya-ops.workers.dev/check";
+const EMAIL_CHECK_TIMEOUT_MS = 12000;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const NAME_ALLOWED_PATTERN = /^[\p{L}\p{M}\s.'-]+$/u;
 const PLACEHOLDER_PATTERN = /\b(?:test(?:ing)?|dummy|sample|placeholder|lorem(?:\s+ipsum)?|foo|bar|baz|qux)\b/i;
@@ -92,7 +92,6 @@ const EMOTIONAL_KEYWORDS = {
     frustrated: /\b(?:frustrated|annoying|annoyed|terrible|awful|hate|worst|broken|useless|garbage)\b/i
 };
 
-let disposableModel = null;
 const disposableCheckCache = new Map();
 
 function supportsWebGL() {
@@ -428,34 +427,6 @@ function assessContactField(fieldName, value) {
     }
 }
 
-function whenTensorFlowReady(timeoutMs = 20000) {
-    const ready = () => window.tf && typeof window.tf.loadLayersModel === "function";
-    if (ready()) return Promise.resolve(window.tf);
-    return new Promise((resolve, reject) => {
-        const deadline = Date.now() + timeoutMs;
-        (function poll() {
-            if (ready()) return resolve(window.tf);
-            if (Date.now() > deadline) return reject(new Error("TensorFlow unavailable"));
-            setTimeout(poll, 50);
-        })();
-    });
-}
-
-let disposableModelPromise = null;
-
-async function loadDisposableModel() {
-    if (disposableModel) return disposableModel;
-    if (!disposableModelPromise) {
-        disposableModelPromise = (async () => {
-            const tf = await whenTensorFlowReady();
-            disposableModel = await tf.loadLayersModel("https://model.surya-ops.workers.dev/model.json");
-            return disposableModel;
-        })();
-        disposableModelPromise.catch(() => { disposableModelPromise = null; });
-    }
-    return disposableModelPromise;
-}
-
 function computeEntropy(value) {
     if (!value.length) return 0;
     const freq = {};
@@ -470,59 +441,6 @@ function computeEntropy(value) {
     return entropy;
 }
 
-function extractDisposableFeatures(email) {
-    const normalized = email.trim().toLowerCase();
-    let local = "";
-    let domain = "";
-    if (normalized.includes("@")) {
-        [local, domain] = normalized.split("@");
-    } else {
-        return new Array(15).fill(0);
-    }
-
-    const isGmail = domain === "gmail.com" ? 1 : 0;
-    const isGooglemail = domain === "googlemail.com" ? 1 : 0;
-    const plusPresent = local.includes("+") ? 1 : 0;
-    const segments = local.split(".");
-    const numSegments = segments.length;
-    const avgSegLength = segments.reduce((sum, segment) => sum + segment.length, 0) / numSegments;
-    const digitMatches = local.match(/\d/g) || [];
-    const letterMatches = local.match(/[a-z]/g) || [];
-    const countDigits = digitMatches.length;
-    const countLetters = letterMatches.length;
-    const digitLetterRatio = countLetters > 0 ? countDigits / countLetters : 0;
-    const localLength = local.length;
-    const numDots = numSegments - 1;
-    const specialMatches = local.match(/[^a-z0-9.+_-]/g) || [];
-    const specialCount = specialMatches.length;
-    const domainLength = domain.length;
-    const countUnderscores = (local.match(/_/g) || []).length;
-    const countHyphens = (local.match(/-/g) || []).length;
-    const localEntropy = computeEntropy(local);
-
-    return [
-        isGmail,
-        isGooglemail,
-        plusPresent,
-        numSegments,
-        avgSegLength,
-        digitLetterRatio,
-        localLength,
-        countDigits,
-        countLetters,
-        numDots,
-        specialCount,
-        domainLength,
-        countUnderscores,
-        countHyphens,
-        localEntropy
-    ];
-}
-
-function scaleDisposableFeatures(features) {
-    return features.map((value, index) => (value - DISPOSABLE_SCALER_MEAN[index]) / DISPOSABLE_SCALER_STD[index]);
-}
-
 async function verifyEmailDisposable(email) {
     const normalized = email.trim().toLowerCase();
 
@@ -530,46 +448,37 @@ async function verifyEmailDisposable(email) {
         return disposableCheckCache.get(normalized);
     }
 
-    let result = { disposable: false, reason: "clear" };
-    let modelUnavailable = false;
+    let result = { disposable: true, reason: "verification_unavailable" };
+    let cacheable = false;
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), EMAIL_CHECK_TIMEOUT_MS) : 0;
 
-    if (normalized.endsWith("@googlemail.com")) {
-        result = { disposable: true, reason: "googlemail" };
-    } else if (normalized.endsWith("@gmail.com") && normalized.split("@")[0].includes("+")) {
-        result = { disposable: true, reason: "gmail_plus" };
-    } else {
-        try {
-            const response = await fetch(`https://disposable.debounce.io/?email=${encodeURIComponent(email)}`);
-            if (!response.ok) {
-                throw new Error("API response not OK");
-            }
-            const data = await response.json();
-            if (data.disposable === "true") {
-                result = { disposable: true, reason: "provider" };
-            }
-        } catch (error) {
-            result = { disposable: true, reason: "verification_unavailable" };
+    try {
+        const response = await fetch(EMAIL_CHECK_URL, {
+            method: "POST",
+            mode: "cors",
+            credentials: "omit",
+            cache: "no-store",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email: normalized }),
+            signal: controller ? controller.signal : undefined
+        });
+        if (!response.ok) {
+            throw new Error("Email check failed");
         }
-
-        if (!result.disposable && normalized.endsWith("@gmail.com")) {
-            try {
-                await loadDisposableModel();
-                const features = extractDisposableFeatures(email);
-                const scaledFeatures = scaleDisposableFeatures(features);
-                const prediction = window.tf.tidy(() => {
-                    const inputTensor = window.tf.tensor2d([scaledFeatures]);
-                    return disposableModel.predict(inputTensor).dataSync()[0];
-                });
-                if (prediction >= 0.5) {
-                    result = { disposable: true, reason: "model" };
-                }
-            } catch (error) {
-                modelUnavailable = true;
-            }
+        const data = await response.json();
+        if (data && typeof data.disposable === "boolean" && typeof data.reason === "string") {
+            result = { disposable: data.disposable, reason: data.reason };
+            cacheable = data.cacheable === true;
         }
+    } catch (error) {
+        result = { disposable: true, reason: "verification_unavailable" };
+        cacheable = false;
+    } finally {
+        if (timer) clearTimeout(timer);
     }
 
-    if (result.reason !== "verification_unavailable" && !modelUnavailable) {
+    if (cacheable) {
         disposableCheckCache.set(normalized, result);
     }
     return result;
@@ -2288,6 +2197,13 @@ class Robot3D {
                     status: "Suspicious Gmail pattern detected",
                     speech: "This Gmail pattern looks high-risk for disposable use. Please use a normal long-term inbox instead.",
                     toast: "This Gmail address looks disposable or alias-based.",
+                    tone: "error"
+                };
+            case "invalid":
+                return {
+                    status: "Email address looks invalid",
+                    speech: "That reply address does not look deliverable. Double-check it and try again.",
+                    toast: "Please enter a valid email address.",
                     tone: "error"
                 };
             default:
