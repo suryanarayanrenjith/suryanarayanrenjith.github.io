@@ -1,84 +1,15 @@
-const SECTIONS = ['home', 'about', 'projects', 'resume', 'links'];
-const SKIP = new Set(['script', 'style', 'svg', 'img', 'button', 'noscript', 'template', 'iframe', 'canvas', 'video', 'audio', 'picture', 'source', 'input', 'select', 'textarea', 'form', 'object', 'embed', 'link', 'meta']);
-const HEADING = /^h[1-6]$/;
+import { parseSection, renderMarkdown } from './render.js';
 
-const squash = (s) => String(s || '').replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').replace(/\s+/g, ' ').trim();
+export const SECTIONS = ['home', 'about', 'projects', 'resume', 'links'];
 
-function renderSection(html, ansi) {
-  const doc = new DOMParser().parseFromString('<!doctype html><body>' + html, 'text/html');
-  const B = ansi ? '\x1b[1m' : '';
-  const D = ansi ? '\x1b[2m' : '';
-  const C = ansi ? '\x1b[36m' : '';
-  const R = ansi ? '\x1b[0m' : '';
-  const out = [];
-  let buf = '';
-  let indent = '';
-  const flush = () => {
-    const t = buf.replace(/[ \t\r\n\f]+/g, ' ').trim();
-    if (t) out.push(indent + t);
-    buf = '';
-  };
-  const gap = () => {
-    flush();
-    if (out.length && out[out.length - 1] !== '') out.push('');
-  };
-  const visit = (node) => {
-    if (node.nodeType === 3) {
-      buf += node.nodeValue.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, '');
-      return;
-    }
-    if (node.nodeType !== 1) return;
-    const tag = node.localName;
-    if (SKIP.has(tag) || node.hasAttribute('hidden') || node.getAttribute('aria-hidden') === 'true') return;
-    if (tag === 'br') { flush(); return; }
-    if (HEADING.test(tag)) {
-      gap();
-      const t = squash(node.textContent);
-      if (!t) return;
-      if (tag === 'h1' || tag === 'h2') {
-        out.push(ansi ? B + t.toUpperCase() + R : '# ' + t);
-        out.push(ansi ? D + '\u2500'.repeat(Math.min(t.length, 64)) + R : '');
-        if (ansi) out.push('');
-      } else {
-        out.push(indent + (ansi ? B + C + t + R : '## ' + t));
-      }
-      return;
-    }
-    if (tag === 'li') {
-      flush();
-      const saved = indent;
-      const mark = out.length;
-      indent = saved + '  ';
-      node.childNodes.forEach(visit);
-      flush();
-      indent = saved;
-      if (out.length > mark) out[mark] = saved + '\u2022 ' + out[mark].slice(saved.length + 2);
-      return;
-    }
-    if (tag === 'a') {
-      node.childNodes.forEach(visit);
-      const href = node.getAttribute('href') || '';
-      if (/^\/[\w\-./?=&%]*$/.test(href) && href.length < 120 && squash(node.textContent)) buf += ' ' + D + '<' + href + '>' + R;
-      return;
-    }
-    const block = /^(p|div|section|article|header|footer|main|aside|nav|ul|ol|blockquote|pre|table|tr|figure|figcaption|dl|dt|dd|hr)$/.test(tag);
-    if (block) gap();
-    node.childNodes.forEach(visit);
-    if (block) gap();
-  };
-  doc.body.childNodes.forEach(visit);
-  flush();
-  while (out.length && out[out.length - 1] === '') out.pop();
-  while (out.length && out[0] === '') out.shift();
-  return out.join('\n') + '\n';
-}
-
-function mirrorHtml(name) {
+export function mirrorHtml(name) {
   const node = document.querySelector('#staticMirror [data-static-section="' + name + '"]');
-  return node ? node.innerHTML : '';
+  if (node) return node.innerHTML;
+  const kept = typeof window.bundledSection === 'function' ? window.bundledSection(name) : '';
+  return typeof kept === 'string' ? kept : '';
 }
 
-async function liveHtml(name, budget) {
+export async function liveHtml(name, budget) {
   if (typeof window.fetchSection !== 'function') return '';
   let timer = 0;
   try {
@@ -110,10 +41,11 @@ const MOTD = sh([
   '  \x1b[2mLinux 7.3 + Alpine 3.24, compiled to WebAssembly and booted inside this tab.\x1b[0m',
   '  \x1b[2mNo network interface: nothing you run here leaves your browser.\x1b[0m',
   '',
-  '  \x1b[1m./about ./projects ./resume ./links\x1b[0m   read the portfolio',
-  '  \x1b[1m./game ./matrix\x1b[0m                       launch Zenith Approach or the Matrix',
-  '  \x1b[1mtheme music fx notify open\x1b[0m            drive the page from the shell',
-  '  \x1b[1mneofetch  man <cmd>  cat README.txt\x1b[0m   and everything else busybox ships',
+  '  \x1b[36m./about ./projects ./resume ./links\x1b[0m   read the portfolio',
+  '  \x1b[36mopen --list\x1b[0m, \x1b[36mopen <name>\x1b[0m             visit a page or a project',
+  '  \x1b[36m./game ./matrix\x1b[0m                       launch Zenith Approach or the Matrix',
+  '  \x1b[36mtheme music fx notify\x1b[0m                 drive the page from the shell',
+  '  \x1b[36mhelp  neofetch  man <cmd>\x1b[0m             and everything else busybox ships',
   '',
   '  \x1b[2mType exit to power off. The machine starts fresh on every boot.\x1b[0m',
   ''
@@ -128,10 +60,11 @@ const README = sh([
   '',
   '  ./about ./projects ./resume ./links   print a portfolio section',
   '  ~/Documents/*.md                      the same sections as plain markdown',
+  '  open --list, open <name>, ./contact   visit a page of the site or a project',
   '  ./game   (or /Game, zenith)           fly Zenith Approach',
   '  ./matrix (or /Matrix)                 dive into the Matrix rain',
-  '  theme | music | fx | notify | open    talk to the page around this terminal',
-  '  man <command>                         manual pages for all of the above',
+  '  theme | music | fx | notify           talk to the page around this terminal',
+  '  help, man <command>                   an overview, and a page for each command',
   '',
   'Your home directory lives in memory. Edit with vi, make files, break',
   'things: closing the terminal powers the machine off, and the next boot',
@@ -147,45 +80,65 @@ const ASHRC = sh([
   'alias l=\'ls -CF\'',
   'alias ..=\'cd ..\'',
   'alias game=zenith',
-  'alias play=zenith'
+  'alias play=zenith',
+  'alias help=/usr/local/bin/help',
+  'alias cls=clear'
 ]);
 
 const PROFILE = sh([
   'export KW_AUTO_APK=0',
-  'export EDITOR=vi VISUAL=vi PAGER=less',
+  'export EDITOR=vi VISUAL=vi PAGER=less LESS=-R',
   'export ENV="$HOME/.ashrc"',
   'ulimit -c 0 2>/dev/null',
   'if [ "$(id -u)" != 0 ]; then',
   '\tulimit -u 192 2>/dev/null',
   '\tulimit -n 512 2>/dev/null',
-  '\tulimit -f 131072 2>/dev/null',
+  '\tulimit -f 65536 2>/dev/null',
+  '\tulimit -v 196608 2>/dev/null',
+  '\tulimit -t 1200 2>/dev/null',
+  '\tumask 077',
   'fi',
   'case $- in *i*)',
   '\tif [ -z "${SURYA_MOTD-}" ] && [ -r /etc/motd ]; then cat /etc/motd; export SURYA_MOTD=1; fi',
   ';; esac'
 ]);
 
-const SECTION_BIN = sh([
+const HELP_BIN = sh([
   '#!/bin/sh',
-  'dir=/usr/share/surya/sections',
-  'case "${1-}" in',
-  '\t""|-h|--help) echo "usage: section <$(ls "$dir" | sed \'s/\\.txt$//\' | tr \'\\n\' \'|\' | sed \'s/|$//\')>"; exit 0 ;;',
-  'esac',
-  'name=$(printf %s "$1" | tr \'A-Z\' \'a-z\')',
-  '[ "$name" = project ] && name=projects',
-  'case $name in *[!a-z]*) name= ;; esac',
-  'file="$dir/$name.txt"',
-  'if [ -z "$name" ] || [ ! -r "$file" ]; then',
-  '\techo "section: $1: unknown portfolio section" >&2',
-  '\techo "available: $(ls "$dir" | sed \'s/\\.txt$//\' | tr \'\\n\' \' \')" >&2',
-  '\texit 1',
-  'fi',
-  'cols=$(stty size 2>/dev/null | cut -d" " -f2)',
-  'case $cols in ""|*[!0-9]*) cols=80 ;; esac',
-  '[ "$cols" -gt 100 ] && cols=100',
-  'echo',
-  'sed \'s/^/  /\' "$file" | fold -s -w "$cols"',
-  'echo'
+  'if [ -t 1 ]; then e=$(printf \'\\033\'); b="$e[1m"; d="$e[2m"; c="$e[36m"; r="$e[0m"; else b= d= c= r=; fi',
+  'cat <<EOF',
+  '',
+  '  ${b}SuryaOS${r} ${d}- Linux 7.3 on WebAssembly, Alpine 3.24, no network${r}',
+  '',
+  '  ${c}portfolio${r}     ./about  ./projects  ./resume  ./links   ${d}section <name>${r}',
+  '  ${c}links${r}         open --list   open <name>   ./contact',
+  '  ${c}experiences${r}   ./game ${d}(zenith)${r}   ./matrix',
+  '  ${c}the page${r}      theme   music   fx   notify',
+  '  ${c}system${r}        neofetch   man <cmd>   ls   cat   less   vi   top   ps   df',
+  '',
+  '  ${d}Click any open hint in a section to follow it.${r}',
+  '  ${d}Ctrl+Shift+K docks the terminal. exit powers the machine off.${r}',
+  '',
+  'EOF'
+]);
+
+const DENY_SUDO = sh([
+  '#!/bin/sh',
+  'printf \'%s is not in the sudoers file.  This incident will be reported.\\n\' "$(id -un)" >&2',
+  'exit 1'
+]);
+
+const DENY_SU = sh([
+  '#!/bin/sh',
+  'sleep 1',
+  'echo "su: Authentication failure" >&2',
+  'exit 1'
+]);
+
+const DENY_DOAS = sh([
+  '#!/bin/sh',
+  'echo "doas: Operation not permitted" >&2',
+  'exit 1'
 ]);
 
 const LOGO = [
@@ -256,7 +209,12 @@ const page = (name, synopsis, body) => sh([
 const MAN = {
   man: page('man', ['show a manual page', 'man <page>'], [
     'Shows one of the pages in /usr/share/surya/man with less(1).',
-    'Pages: zenith, matrix, theme, music, fx, notify, open, section, neofetch, surya.'
+    'Pages: help, zenith, matrix, theme, music, fx, notify, open, section,',
+    'neofetch, surya.'
+  ]),
+  help: page('help', ['an overview of this machine', 'help'], [
+    'Prints the commands that matter here, grouped by what they do.',
+    'The shell builtins are still documented by busybox: busybox --help.'
   ]),
   surya: page('surya', ['what this machine is', 'man surya'], [
     'SuryaOS is unkernel (Linux 7.3 compiled to WebAssembly) running an Alpine',
@@ -269,9 +227,14 @@ const MAN = {
     'notify, open); each checks its arguments against a fixed list, and open',
     'only accepts names from the site\'s own link list.',
     '',
-    'You are surya (uid 1001), an unprivileged user. Root is locked and',
-    'doas/sudo are closed. /opt/surya holds the read-only originals of the',
-    'files in your home. Closing the terminal powers the machine off.'
+    'Page actions need a keypress in this terminal within the last few',
+    'seconds, so a script or a loop cannot drive the page on its own.',
+    '',
+    'You are surya, an unprivileged user. Root is locked, there is no setuid',
+    'program left on the system, and sudo, su and doas refuse. Your home is',
+    'a 48 MiB tmpfs; /tmp is a noexec tmpfs. Processes are hidden from other',
+    'users and the kernel sysctls are locked down. /opt/surya holds the',
+    'read-only originals of your files. Closing the terminal powers off.'
   ]),
   zenith: page('zenith', ['fly Zenith Approach', 'zenith', 'game, play, ./game, /Game'], [
     'Folds the terminal away and launches the arcade rail shooter inside the',
@@ -308,10 +271,16 @@ const MAN = {
     'it. Other pages, such as /Resume, /Contact and the /Goto/ links, open in',
     'a new tab. Only paths on this site are accepted: URLs are refused.'
   ]),
-  section: page('section', ['print a portfolio section', 'section <home|about|projects|resume|links>', './about, ./projects, ./resume, ./links'], [
-    'Prints the section as text, taken from the live site when it loaded in',
-    'time for this boot and from the copy bundled with the page otherwise.',
-    'Markdown copies are in ~/Documents.'
+  section: page('section', ['print a portfolio section', 'section <home|about|projects|resume|links>', 'section --plain <name>', './about, ./projects, ./resume, ./links'], [
+    'Renders a section of the site for this terminal at the width of your',
+    'window: the heading, project cards, link grids and numbered link',
+    'references, each with the open command that visits it. Those hints are',
+    'links: clicking one follows it, but only to a target on the site\'s own',
+    'link list, and the click itself is what allows it.',
+    '',
+    'The text comes from the live site when it loads in time, and from the',
+    'copy bundled with the page otherwise. --plain drops colour, and so does',
+    'a pipe: section projects | less. Markdown copies are in ~/Documents.'
   ]),
   neofetch: page('neofetch', ['system information', 'neofetch'], [
     'A shell script that reads /proc and /etc/os-release. Read it with',
@@ -326,46 +295,58 @@ const SETUP = sh([
   'echo portfolio > /etc/hostname',
   'printf \'127.0.0.1\\tlocalhost portfolio\\n::1\\tlocalhost\\n\' > /etc/hosts',
   'adduser -D -h /home/surya -s /bin/sh -g "Suryanarayan Renjith" surya',
+  'uid=$(id -u surya)',
+  'gid=$(id -g surya)',
   'sed -i \'/^user:/s#:/bin/sh$#:/sbin/nologin#\' /etc/passwd',
   'for g in wheel audio input video; do delgroup user "$g" 2>/dev/null; done',
   'printf \'permit nopass root\\n\' > /etc/doas.conf',
   'rm -rf /etc/doas.d',
   'chmod 0400 /etc/doas.conf',
-  'find / -xdev -type f \\( -perm -4000 -o -perm -2000 \\) ! -path /usr/bin/doas -exec chmod ug-s {} + 2>/dev/null',
+  'find / -xdev -type f \\( -perm -4000 -o -perm -2000 \\) -exec chmod ug-s {} + 2>/dev/null',
+  'suid=$(find / -xdev -type f \\( -perm -4000 -o -perm -2000 \\) 2>/dev/null | wc -l)',
   'rm -f /etc/profile.d/kw-apk.sh /etc/profile.d/kw-gl.sh /etc/profile.d/kw-wayland.sh',
+  'caps=0',
+  'mount -t tmpfs -o "size=48m,nr_inodes=8192,mode=0750,uid=$uid,gid=$gid,nosuid,nodev" tmpfs /home/surya 2>/dev/null && caps=$((caps + 1))',
+  'mount -t tmpfs -o size=32m,nr_inodes=4096,mode=1777,nosuid,nodev,noexec tmpfs /tmp 2>/dev/null && caps=$((caps + 1))',
+  'for d in /var/tmp /dev/shm /run/lock; do',
+  '\t[ -d "$d" ] && mount -t tmpfs -o size=4m,nr_inodes=512,mode=1777,nosuid,nodev,noexec tmpfs "$d" 2>/dev/null && caps=$((caps + 1))',
+  'done',
   'cp -a "$src/home/." /home/surya/',
   'chown -R surya:surya /home/surya',
   'chmod 750 /home/surya',
-  'for f in about projects resume links game matrix; do chmod 755 "/home/surya/$f"; done',
+  'for f in about projects resume links contact game matrix; do chmod 755 "/home/surya/$f"; done',
   'mkdir -p /usr/local/bin /usr/share/surya',
   'for f in "$src"/bin/*; do install -m 755 "$f" /usr/local/bin/; done',
   'cp -r "$src/share/." /usr/share/surya/',
-  'chmod -R a+rX /usr/share/surya',
+  'chmod -R a+rX,go-w /usr/share/surya',
   'install -m 755 "$src/root/Game" /Game',
   'install -m 755 "$src/root/Matrix" /Matrix',
   'install -m 644 "$src/etc/motd" /etc/motd',
   'install -m 644 "$src/etc/issue" /etc/issue',
   'install -m 644 "$src/etc/zz-surya.sh" /etc/profile.d/zz-surya.sh',
   'chmod 700 /root',
+  'chmod 640 /etc/shadow 2>/dev/null',
   'mount -o remount,hidepid=2 /proc 2>/dev/null',
-  'for kv in kernel.dmesg_restrict=1 kernel.kptr_restrict=2 kernel.sysrq=0 user.max_user_namespaces=0 fs.protected_symlinks=1 fs.protected_hardlinks=1 fs.protected_fifos=2 fs.protected_regular=2 fs.suid_dumpable=0; do',
-  '\tsysctl -q -w "$kv" 2>/dev/null',
+  'n=0',
+  'for kv in kernel.dmesg_restrict=1 kernel.kptr_restrict=2 kernel.sysrq=0 kernel.perf_event_paranoid=3 kernel.kexec_load_disabled=1 kernel.randomize_va_space=2 kernel.io_uring_disabled=2 kernel.unprivileged_bpf_disabled=1 kernel.yama.ptrace_scope=2 dev.tty.ldisc_autoload=0 vm.unprivileged_userfaultfd=0 vm.mmap_min_addr=65536 user.max_user_namespaces=0 fs.protected_symlinks=1 fs.protected_hardlinks=1 fs.protected_fifos=2 fs.protected_regular=2 fs.suid_dumpable=0 kernel.modules_disabled=1; do',
+  '\tsysctl -q -w "$kv" >/dev/null 2>&1 && n=$((n + 1))',
   'done',
+  'echo "SURYA_HARDEN sysctl=$n suid=$suid caps=$caps"',
   'echo SURYA_SETUP_OK'
 ]);
 
 export async function buildImage({ liveBudget = 1600 } = {}) {
   const live = await Promise.all(SECTIONS.map((name) => liveHtml(name, liveBudget)));
-  const sections = {};
   const docs = {};
   const sources = {};
+  const sections = {};
   SECTIONS.forEach((name, i) => {
     const html = live[i] || mirrorHtml(name);
     sources[name] = live[i] ? 'live' : 'bundled';
-    const ansi = html ? renderSection(html, true) : 'This section has no content in this build.\n';
-    const md = html ? renderSection(html, false) : '';
-    sections[name + '.txt'] = ansi;
-    docs[name + '.md'] = md;
+    sections[name] = html;
+    let md = '';
+    try { md = html ? renderMarkdown(parseSection(html)) : ''; } catch (_) { md = ''; }
+    docs[name + '.md'] = md || '# ' + name + '\n\nThis section has no content in this build.\n';
   });
   const home = {
     'README.txt': README,
@@ -374,6 +355,7 @@ export async function buildImage({ liveBudget = 1600 } = {}) {
     projects: LAUNCHER('section projects'),
     resume: LAUNCHER('section resume'),
     links: LAUNCHER('section links'),
+    contact: LAUNCHER('open contact'),
     game: LAUNCHER('zenith'),
     matrix: LAUNCHER('matrix'),
     Documents: docs
@@ -382,13 +364,13 @@ export async function buildImage({ liveBudget = 1600 } = {}) {
     'setup.sh': SETUP,
     home,
     root: { Game: LAUNCHER('zenith'), Matrix: LAUNCHER('matrix') },
-    bin: { section: SECTION_BIN, neofetch: NEOFETCH_BIN, man: MAN_BIN },
-    share: { sections, man: MAN, 'logo.txt': LOGO },
+    bin: { help: HELP_BIN, neofetch: NEOFETCH_BIN, man: MAN_BIN, sudo: DENY_SUDO, su: DENY_SU, doas: DENY_DOAS },
+    share: { man: MAN, 'logo.txt': LOGO },
     etc: {
       motd: MOTD,
       issue: 'SuryaOS (Alpine Linux 3.24) \\n \\l\n\n',
       'zz-surya.sh': PROFILE
     }
   };
-  return { tree, sources };
+  return { tree, sources, sections };
 }

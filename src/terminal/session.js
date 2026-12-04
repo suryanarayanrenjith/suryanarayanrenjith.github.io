@@ -2,10 +2,16 @@ import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import { buildImage } from './image.js';
-import { createBridge } from './bridge.js';
+import { createBridge, printable } from './bridge.js';
+import { G } from './render.js';
+import PINS from '../vendor/unkernel/pins.json';
 
 const BASE = '/vendor/unkernel/';
 const SDK = BASE + 'web.mjs';
+const KERNEL = 'unkernel-up.wasm.gz';
+const DISTRO = 'alpine.erofs';
+const ACTION_WINDOW_MS = 4000;
+const ACTION_BUDGET = 3;
 const FONT_CSS = '/vendor/fonts/jetbrains-mono.css';
 const FONT = '"JetBrains Mono", "Cascadia Mono", Consolas, "Courier New", monospace';
 const HIGH_WATER = 256 * 1024;
@@ -76,6 +82,51 @@ function loadFont() {
 }
 
 const mib = (n) => (n / 1048576).toFixed(1);
+const hex = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
+const meter = (frac, width) => {
+  const n = Math.max(0, Math.min(width, Math.round(frac * width)));
+  return G.full.repeat(n) + G.light.repeat(width - n);
+};
+
+const SUBTLE = window.crypto && window.crypto.subtle ? window.crypto.subtle : null;
+const DIGEST = SUBTLE ? SUBTLE.digest.bind(SUBTLE) : null;
+const FETCH = window.fetch.bind(window);
+const MAKE_URL = URL.createObjectURL.bind(URL);
+const DROP_URL = URL.revokeObjectURL.bind(URL);
+
+function pinOf(name) {
+  const pin = PINS && PINS.assets && Object.prototype.hasOwnProperty.call(PINS.assets, name) ? PINS.assets[name] : null;
+  if (!pin || !/^[0-9a-f]{64}$/.test(pin.sha256) || !(pin.size > 0)) throw new Error(name + ' has no integrity pin in this build');
+  return pin;
+}
+
+async function fetchPinned(name, label, signal, onBytes) {
+  const pin = pinOf(name);
+  if (!DIGEST) throw new Error('this page is not a secure context, so the ' + label + ' cannot be verified');
+  const res = await FETCH(BASE + name, { credentials: 'same-origin', redirect: 'error', signal });
+  if (!res.ok || !res.body) throw new Error('the ' + label + ' download failed (HTTP ' + res.status + ')');
+  const cap = Math.max(pin.size, pin.raw ? pin.raw.size : 0);
+  const parts = [];
+  let got = 0;
+  const reader = res.body.getReader();
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    got += value.length;
+    if (got > cap) { reader.cancel().catch(() => {}); throw new Error('the ' + label + ' is larger than its pinned size'); }
+    parts.push(value);
+    onBytes(got);
+  }
+  const bytes = new Uint8Array(got);
+  let at = 0;
+  for (const p of parts) { bytes.set(p, at); at += p.length; }
+  const gz = bytes[0] === 0x1f && bytes[1] === 0x8b;
+  const want = gz || !pin.raw ? pin : pin.raw;
+  if (got !== want.size) throw new Error('the ' + label + ' does not match its pinned size');
+  const digest = hex(await DIGEST('SHA-256', bytes));
+  if (digest !== want.sha256) throw new Error('the ' + label + ' failed its SHA-256 integrity check');
+  return { bytes, digest, size: got };
+}
 
 function fontSize() {
   try {
@@ -90,6 +141,7 @@ export function createSession(opts) {
   const onState = opts.onState || (() => {});
   const onTitle = opts.onTitle || (() => {});
   const onExit = opts.onExit || (() => {});
+  const onBell = opts.onBell || (() => {});
   const isLight = () => document.body.classList.contains('light-theme');
 
   let disposed = false;
@@ -104,8 +156,28 @@ export function createSession(opts) {
   let fitFrame = 0;
   let inflight = 0;
   let state = 'idle';
+  let image = null;
+  let lastInput = 0;
+  let actions = 0;
+  let distroUrl = '';
+  const downloads = new AbortController();
 
-  const bridge = createBridge({ minimize: () => opts.minimize && opts.minimize() });
+  const markInput = (e) => {
+    if (!e.isTrusted) return;
+    lastInput = performance.now();
+    actions = ACTION_BUDGET;
+  };
+  const activate = () => {
+    if (!lastInput || performance.now() - lastInput > ACTION_WINDOW_MS || actions <= 0) return false;
+    actions--;
+    return true;
+  };
+
+  const bridge = createBridge({
+    minimize: () => opts.minimize && opts.minimize(),
+    activate,
+    sections: () => (image ? image.then((x) => ({ html: x.sections, sources: x.sources })) : null)
+  });
 
   const setState = (s) => { state = s; onState(s); };
   const say = (s) => { if (term && !disposed) term.write(s); };
@@ -201,7 +273,18 @@ export function createSession(opts) {
       minimumContrastRatio: 1,
       fontWeight: '400',
       fontWeightBold: '700',
-      linkHandler: { activate() {}, allowNonHttpProtocols: false },
+      linkHandler: {
+        activate: (event, uri) => {
+          if (!event || event.isTrusted !== true || event.button !== 0 || disposed) return;
+          bridge.follow(uri);
+        },
+        hover: (event, uri) => {
+          const path = bridge.describe(uri);
+          if (path) host.title = 'Click to open ' + path;
+        },
+        leave: () => host.removeAttribute('title'),
+        allowNonHttpProtocols: false
+      },
       windowOptions: {}
     });
     fit = new FitAddon();
@@ -218,7 +301,10 @@ export function createSession(opts) {
       pty.write(bytes).catch(() => {});
     });
     term.onResize(({ cols, rows }) => { if (pty && !disposed) { try { pty.resize(cols, rows); } catch (_) {} } });
-    term.onTitleChange((t) => onTitle(String(t || '').slice(0, 120)));
+    term.onTitleChange((t) => onTitle(printable(String(t || '').slice(0, 120)).trim()));
+    term.onBell(() => onBell());
+    host.addEventListener('keydown', markInput, true);
+    host.addEventListener('paste', markInput, true);
     resizeObs = new ResizeObserver(scheduleFit);
     resizeObs.observe(host);
     themeObs = new MutationObserver(() => {
@@ -230,10 +316,6 @@ export function createSession(opts) {
   function progress(p) {
     if (disposed) return;
     switch (p.stage) {
-      case 'download':
-        if (p.done) ok('kernel image ' + mib(p.loaded) + ' MiB');
-        else step('fetching the kernel ' + mib(p.loaded) + (p.total ? ' / ' + mib(p.total) : '') + ' MiB');
-        break;
       case 'compile': step('compiling the kernel for this CPU'); break;
       case 'compiled': ok('compiled to native code in ' + Math.max(1, Math.round(p.ms)) + ' ms'); break;
       case 'memory': step('reserving guest memory'); break;
@@ -292,11 +374,41 @@ export function createSession(opts) {
     if (disposed) return;
     if (!report.ok) { unsupported(report); return; }
     ok('WebAssembly with JSPI');
-    const image = buildImage();
+    image = buildImage();
+    image.catch(() => {});
+    let kernel;
+    let distro;
+    try {
+      const total = pinOf(KERNEL).size + pinOf(DISTRO).size;
+      const got = { kernel: 0, distro: 0 };
+      let shown = 0;
+      const tick = (which) => (n) => {
+        got[which] = n;
+        const sum = got.kernel + got.distro;
+        const now = performance.now();
+        if (now - shown < 50 && sum < total) return;
+        shown = now;
+        const frac = Math.min(1, sum / total);
+        step('downloading  ' + meter(frac, 22) + '  ' + String(Math.floor(frac * 100)).padStart(3) + '%  ' + mib(sum) + ' / ' + mib(total) + ' MiB');
+      };
+      [kernel, distro] = await Promise.all([
+        fetchPinned(KERNEL, 'kernel', downloads.signal, tick('kernel')),
+        fetchPinned(DISTRO, 'root image', downloads.signal, tick('distro'))
+      ]);
+    } catch (err) {
+      downloads.abort();
+      failed(err);
+      return;
+    }
+    if (disposed) return;
+    ok('kernel ' + mib(kernel.size) + ' MiB \x1b[2m(sha256 ' + kernel.digest.slice(0, 16) + '… verified)\x1b[0m');
+    ok('Alpine root image ' + mib(distro.size) + ' MiB \x1b[2m(sha256 ' + distro.digest.slice(0, 16) + '… verified)\x1b[0m');
+    distroUrl = MAKE_URL(new Blob([distro.bytes], { type: 'application/octet-stream' }));
+    distro = null;
     try {
       vm = await sdk.createKernel({
-        kernel: BASE + 'unkernel-up.wasm.gz',
-        distro: BASE + 'alpine.erofs',
+        kernel: kernel.bytes,
+        distro: { kind: 'http', url: distroUrl, readOnly: true },
         memoryMiB: 256,
         memoryFallbackMiB: [192, 160],
         worker: true,
@@ -320,7 +432,7 @@ export function createSession(opts) {
       });
     } catch (err) { failed(err); return; }
     if (disposed) { try { vm.stop(); } catch (_) {} return; }
-    ok('Linux booted with ' + vm.memoryMiB + ' MiB of memory, no network device');
+    ok('Linux booted with ' + vm.memoryMiB + ' MiB of memory \x1b[2m(root image read-only, served from verified memory)\x1b[0m');
     vm.exited.then((r) => {
       if (disposed) return;
       setState('halted');
@@ -329,6 +441,7 @@ export function createSession(opts) {
     try {
       step('mounting the portfolio');
       const { tree, sources } = await image;
+      kernel = null;
       if (disposed) return;
       await vm.mount('/opt/surya', tree, { readOnly: true });
       const live = Object.values(sources).filter((s) => s === 'live').length;
@@ -337,7 +450,10 @@ export function createSession(opts) {
       const setup = await vm.exec('/bin/sh', ['/opt/surya/setup.sh'], { user: 'root', timeout: 45000 });
       if (disposed) return;
       if (!/SURYA_SETUP_OK/.test(setup.stdout)) throw new Error('setup did not finish');
-      ok('root locked, no sudo, procfs hidden, kernel sysctls hardened');
+      const hard = /SURYA_HARDEN sysctl=(\d+) suid=(\d+) caps=(\d+)/.exec(setup.stdout) || [];
+      const suid = Number(hard[2] || 0);
+      ok('root locked, ' + (suid ? suid + ' setuid programs left' : 'no setuid programs') + ', procfs hidden');
+      note((hard[1] || '0') + ' kernel sysctls locked, ' + (hard[3] || '0') + ' size-capped tmpfs mounts (nosuid, nodev), no network device');
       step('logging in');
       pty = await vm.spawn('/bin/sh', ['-l'], {
         user: 'surya',
@@ -382,12 +498,14 @@ export function createSession(opts) {
   function dispose() {
     if (disposed) return;
     disposed = true;
+    downloads.abort();
     bridge.close();
     if (detachBlocker) { try { detachBlocker(); } catch (_) {} detachBlocker = null; }
     if (fitFrame) cancelAnimationFrame(fitFrame);
     try { if (reader) reader.cancel().catch(() => {}); } catch (_) {}
     try { if (pty) pty.close().catch(() => {}); } catch (_) {}
     try { if (vm) vm.stop(); } catch (_) {}
+    if (distroUrl) { setTimeout(DROP_URL, 1000, distroUrl); distroUrl = ''; }
     if (resizeObs) resizeObs.disconnect();
     if (themeObs) themeObs.disconnect();
     try { if (term) term.dispose(); } catch (_) {}

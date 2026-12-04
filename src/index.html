@@ -28,6 +28,8 @@
     <meta charset="UTF-8">
     <script src="/lib/safe-storage.js"></script>
     <script src="/lib/guard.js"></script>
+    <script src="/lib/terminal-blocker.js"></script>
+    <script src="/lib/blocker.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <script>
@@ -69,7 +71,6 @@
     <link rel="preconnect" href="https://uptime.surya-ops.workers.dev" crossorigin>
 
     <link rel="preload" href="styles.css" as="style">
-    <link rel="preload" href="/lib/blocker.js" as="script">
 
     <script>
     (function () {
@@ -101,8 +102,6 @@
 
     <script type="module" src="./vendor-globals.js"></script>
 
-    <script defer src="/lib/terminal-blocker.js"></script>
-    <script defer src="/lib/blocker.js"></script>
     <script type="application/ld+json">
         {
           "@context": "https://schema.org",
@@ -1599,8 +1598,6 @@ syncCursorMode();
                                 if (starfieldStatus) starfieldStatus.textContent = enabled ? 'On' : 'Off';
                             }
 
-                            window.__motionFreezeContext = window.__motionFreezeContext || {};
-
                             const notify = (payload) => {
                                 if (window.SuryaNotify) return window.SuryaNotify.push(payload);
                                 return 0;
@@ -1919,11 +1916,6 @@ syncCursorMode();
                                 set: setExperimental,
                                 toggle: (name, options) => setExperimental(name, undefined, options),
                                 reset: resetExperimentalFeatures
-                            };
-
-                            window.showVisualizerWarning = function () {
-                                const reason = experimentalBlockReason('audioViz');
-                                if (reason) notify(Object.assign({ key: 'fx:audioViz:blocked' }, reason));
                             };
 
                             function filterCommandPalette(query) {
@@ -2888,6 +2880,7 @@ syncCursorMode();
         }
 
         window.fetchSection = fetchSection;
+        Object.defineProperty(window, 'bundledSection', { value: function (name) { return localFallback(String(name)) || ''; } });
 
         function prefetchAdjacent(section) {
             const idx = sectionOrder.indexOf(section);

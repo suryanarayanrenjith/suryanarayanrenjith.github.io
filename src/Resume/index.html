@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
     <script src="/lib/safe-storage.js"></script>
     <script src="/lib/guard.js"></script>
+    <script src="/lib/blocker.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
   <meta http-equiv="X-Content-Type-Options" content="nosniff">
   <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -26,8 +27,6 @@
   <link rel="preconnect" href="https://surya-verify.vercel.app" crossorigin>
   <link rel="preconnect" href="https://img.surya-ops.workers.dev" crossorigin>
 
-  <script defer src="/lib/tf-fix-blocker.js"></script>
-  
   <script>
   (function () {
     var last = null;
@@ -54,24 +53,6 @@
       return decoded.then(function () { window.__resumeBgImg = img; return src; }, function (err) { URL.revokeObjectURL(src); throw err; });
     });
     window.__resumeBg.then(function () { clearTimeout(timer); }, function () { clearTimeout(timer); });
-  })();
-  </script>
-
-  <script>
-  (function(){
-    var s='input,textarea,select,[contenteditable]';
-    function f(e){return e.target&&e.target.matches&&e.target.matches(s)}
-    ['selectstart','dragstart','copy','cut'].forEach(function(t){
-      document.addEventListener(t,function(e){if(f(e))e.stopImmediatePropagation()},{capture:true});
-    });
-    document.addEventListener('mousedown',function(e){if(f(e))e.stopImmediatePropagation()},{capture:true});
-    ['keydown','keyup'].forEach(function(t){
-      document.addEventListener(t,function(e){
-        if(!f(e))return;
-        var k=e.keyCode||e.which;
-        if((e.ctrlKey||e.metaKey)&&[65,67,86,88].indexOf(k)!==-1)e.stopImmediatePropagation();
-      },{capture:true});
-    });
   })();
   </script>
 

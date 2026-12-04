@@ -77,7 +77,8 @@
         attach: function (opts) {
             if (!opts || typeof opts !== 'object' || typeof opts.send !== 'function') return null;
             var host = opts.host;
-            if (!host || host.nodeType !== 1 || !inScope(host)) return null;
+            if (!host || host.nodeType !== 1 || !host.isConnected || !inScope(host)) return null;
+            if (sink && sink.host && sink.host.isConnected) return null;
             var entry = {
                 host: host,
                 send: opts.send,

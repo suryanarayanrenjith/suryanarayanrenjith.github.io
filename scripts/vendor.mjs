@@ -2,6 +2,7 @@
 
 import { promises as fs } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { gunzipSync } from 'node:zlib';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { build as esbuild, transform as esbuildTransform } from 'esbuild';
@@ -228,21 +229,18 @@ function assertDigest(label, buf, want) {
     }
 }
 
-async function releaseAsset(name, size, digest) {
-    const cacheDir = path.join(NODE_MODS, '.cache', 'unkernel');
-    const cached = path.join(cacheDir, digest);
+const KERNEL_DIR = path.join(ROOT, 'kernel');
+
+async function localAsset(name, size, digest) {
+    let buf;
     try {
-        const buf = await fs.readFile(cached);
-        if (buf.length === size && sha256(buf) === digest) return { buf, fresh: false };
-    } catch {}
-    const res = await fetch(UNKERNEL.release + name, { redirect: 'follow' });
-    if (!res.ok) throw new Error(`${name}: download failed with HTTP ${res.status}`);
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length !== size) throw new Error(`${name}: ${buf.length} bytes, expected ${size}`);
-    assertDigest(name, buf, digest);
-    await ensureDir(cacheDir);
-    await fs.writeFile(cached, buf);
-    return { buf, fresh: true };
+        buf = await fs.readFile(path.join(KERNEL_DIR, name));
+    } catch {
+        throw new Error(`kernel/${name} is missing: the kernel and distro ship inside this repository and are never downloaded at build time`);
+    }
+    if (buf.length !== size) throw new Error(`kernel/${name}: ${buf.length} bytes, expected ${size}`);
+    assertDigest(`kernel/${name}`, buf, digest);
+    return buf;
 }
 
 async function buildUnkernel() {
@@ -261,26 +259,31 @@ async function buildUnkernel() {
         assertDigest(`unkernel/${rel}`, buf, digest);
         bytes += await writeBytes(`unkernel/${rel}`, buf);
     }
-    let downloaded = 0;
+    const pins = {};
     for (const [name, size, digest] of UNKERNEL.assets) {
-        const { buf, fresh } = await releaseAsset(name, size, digest);
-        if (fresh) downloaded++;
+        const buf = await localAsset(name, size, digest);
         bytes += await writeBytes(`unkernel/${name}`, buf);
+        pins[name] = { size, sha256: digest };
+        if (name.endsWith('.gz')) {
+            const raw = gunzipSync(buf);
+            pins[name].raw = { size: raw.length, sha256: sha256(raw) };
+        }
     }
+    bytes += await writeText('unkernel/pins.json', JSON.stringify({ version: UNKERNEL.version, assets: pins }));
     const notice = [
         'The in-page terminal boots unkernel: Linux compiled to WebAssembly, running Alpine Linux.',
         '',
         `unkernel ${UNKERNEL.version}`,
         `  source:  ${UNKERNEL.source}`,
         '  kernel:  GPL-2.0 (LICENSE), SDK: MIT (LICENSE-MIT), bundled software: THIRD-PARTY.md',
-        `  release: ${UNKERNEL.release}`,
+        `  release: ${UNKERNEL.release} (copies kept in this site's repository, served only from /vendor/unkernel/)`,
         ...UNKERNEL.assets.map(([name, size, digest]) => `    ${name.padEnd(20)} ${String(size).padStart(9)}  sha256 ${digest}`),
         '',
         'Alpine Linux 3.24.4 userland (alpine.erofs): package sources at https://gitlab.alpinelinux.org/alpine/aports',
         ''
     ].join('\n');
     bytes += await writeText('unkernel/NOTICE.txt', notice);
-    return { bytes, downloaded };
+    return { bytes };
 }
 
 async function writeBytes(destRel, buf) {
@@ -350,7 +353,7 @@ async function main() {
         versions.unkernel = UNKERNEL.version;
         process.stdout.write(
             `  ${green('✓')} ${bold('unkernel (terminal)'.padEnd(22))} ${dim(('v' + UNKERNEL.version.split('-')[0]).padEnd(12))} ${KB(uk.bytes).padStart(9)} ` +
-            `${dim(`— SDK + kernel + alpine, sha256-pinned${uk.downloaded ? `, ${uk.downloaded} fetched from the release` : ', from cache'}`)}\n`
+            `${dim('— SDK + kernel + alpine from kernel/, sha256-pinned, no network')}\n`
         );
     }
 

@@ -201,7 +201,7 @@ const RECAPTCHA = ['https://www.google.com/recaptcha/', 'https://www.gstatic.com
 
 const CSP_PAGES = {
     'index.html': {
-        connect: ['https://pages.surya-ops.workers.dev', VERIFY, 'https://uptime.surya-ops.workers.dev', API],
+        connect: ['https://pages.surya-ops.workers.dev', VERIFY, 'https://uptime.surya-ops.workers.dev', API, 'blob:'],
         wasm: true
     },
     '404.html': { connect: [] },
@@ -285,13 +285,89 @@ function buildCsp(spec, hashes) {
     ].join('; ');
 }
 
+const sri = (buf) => `sha384-${createHash('sha384').update(buf).digest('base64')}`;
+const LOCAL_REF_RE = /^(?!https?:|\/\/|data:|blob:)[^?#\s]+$/i;
+
+async function listFiles(dir, test) {
+    const out = [];
+    let entries;
+    try {
+        entries = await fsp.readdir(dir, { withFileTypes: true });
+    } catch {
+        return out;
+    }
+    for (const e of entries) {
+        const full = join(dir, e.name);
+        if (e.isDirectory()) out.push(...await listFiles(full, test));
+        else if (test(e.name)) out.push(full);
+    }
+    return out;
+}
+
+async function moduleIntegrity() {
+    const files = [
+        ...await listFiles(join(DIST_DIR, '_app', 'js'), (n) => n.endsWith('.js')),
+        ...await listFiles(join(DIST_DIR, 'vendor', 'unkernel'), (n) => n.endsWith('.mjs'))
+    ];
+    const map = {};
+    for (const f of files.sort()) {
+        map['/' + relative(DIST_DIR, f).split(/[\\/]/).join('/')] = sri(await fsp.readFile(f));
+    }
+    return map;
+}
+
+async function pinSubresources(html, page, problems) {
+    const pageDir = dirname(join(DIST_DIR, page));
+    const cache = new Map();
+    const digestOf = async (ref) => {
+        const file = ref.startsWith('/') ? join(DIST_DIR, ref) : resolve(pageDir, ref);
+        if (!file.startsWith(DIST_DIR)) throw new Error(`${ref} resolves outside dist`);
+        if (!cache.has(file)) cache.set(file, sri(await fsp.readFile(file)));
+        return cache.get(file);
+    };
+    const tags = [];
+    for (const m of html.matchAll(/<(script|link)\b[^>]*>/gi)) tags.push(m[0]);
+    let count = 0;
+    for (const tag of new Set(tags)) {
+        if (/\bintegrity\s*=/i.test(tag)) continue;
+        const isScript = /^<script/i.test(tag);
+        const ref = ((isScript ? tag.match(/\bsrc\s*=\s*["']([^"']+)["']/i) : tag.match(/\bhref\s*=\s*["']([^"']+)["']/i)) || [])[1];
+        if (!ref || !LOCAL_REF_RE.test(ref)) continue;
+        if (!isScript) {
+            const rel = ((tag.match(/\brel\s*=\s*["']?([^"'\s>]+)/i) || [])[1] || '').toLowerCase();
+            const as = ((tag.match(/\bas\s*=\s*["']?([^"'\s>]+)/i) || [])[1] || '').toLowerCase();
+            const wanted = rel === 'stylesheet' || rel === 'modulepreload' || (rel === 'preload' && (as === 'script' || as === 'style'));
+            if (!wanted) continue;
+        }
+        let digest;
+        try {
+            digest = await digestOf(ref);
+        } catch (err) {
+            problems.push(`${page}: ${ref} cannot be pinned (${err?.code || err?.message || err})`);
+            continue;
+        }
+        const pinned = tag.replace(/\s*\/?>$/, (end) => ` integrity="${digest}"${end}`);
+        html = html.split(tag).join(pinned);
+        count++;
+    }
+    return { html, count };
+}
+
 const cspFinalizePlugin = () => ({
     name: 'sr-csp-finalize',
     apply: 'build',
     enforce: 'post',
-    async closeBundle() {
+    closeBundle: {
+        order: 'post',
+        sequential: true,
+        handler: finalizePages
+    }
+});
+
+async function finalizePages() {
         const problems = [];
         const rulesHash = await speculationRulesHash();
+        const modules = await moduleIntegrity();
         for (const [page, spec] of Object.entries(CSP_PAGES)) {
             const file = join(DIST_DIR, page);
             let html;
@@ -302,6 +378,23 @@ const cspFinalizePlugin = () => ({
                 continue;
             }
             html = html.replace(CSP_META_RE, '');
+            if (/<script\b[^>]*type\s*=\s*["']?importmap/i.test(html)) {
+                problems.push(`${page}: already has an import map`);
+                continue;
+            }
+            const pinned = await pinSubresources(html, page, problems);
+            html = pinned.html;
+            let mapped = 0;
+            if (/<script\b[^>]*type\s*=\s*["']?module|<link\b[^>]*rel\s*=\s*["']?modulepreload/i.test(html)) {
+                const charset = html.match(/<meta[^>]*\bcharset\b[^>]*>/i);
+                if (!charset) {
+                    problems.push(`${page}: no charset meta to anchor the import map`);
+                    continue;
+                }
+                const map = `<script type="importmap">${JSON.stringify({ imports: {}, integrity: modules })}</script>`;
+                html = html.replace(charset[0], `${charset[0]}${map}`);
+                mapped = Object.keys(modules).length;
+            }
             if (!spec.attrs && INLINE_HANDLER_RE.test(html.replace(INLINE_SCRIPT_RE, ''))) {
                 problems.push(`${page}: inline event handler attribute found (blocked by script-src-attr 'none')`);
             }
@@ -322,13 +415,12 @@ const cspFinalizePlugin = () => ({
                 problems.push(`${page}: a script precedes the policy`);
             }
             await fsp.writeFile(file, html, 'utf8');
-            console.log(`  ${'csp'.padEnd(6)} ${page.padEnd(22)} ${String(hashes.length).padStart(3)} inline script hash(es)`);
+            console.log(`  ${'csp'.padEnd(6)} ${page.padEnd(22)} ${String(hashes.length).padStart(3)} inline script hash(es), ${String(pinned.count).padStart(2)} sri-pinned file(s)${mapped ? `, ${mapped} module(s) pinned by import map` : ''}`);
         }
         if (problems.length) {
             throw new Error('Content-Security-Policy finalisation failed:\n  ' + problems.join('\n  '));
         }
-    }
-});
+}
 
 const refuseNonBuild = (command) => {
     if (command === 'build') return;

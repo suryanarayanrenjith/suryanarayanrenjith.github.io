@@ -1,6 +1,8 @@
 (function() {
     'use strict';
 
+    if (window.__srBlocker) return;
+
     function cap(target, evt, fn) {
         try {
             target.addEventListener(evt, fn, { capture: true, passive: false });
@@ -24,11 +26,37 @@
         return;
     }
 
+    try {
+        Object.defineProperty(window, '__srBlocker', { value: true, writable: false, configurable: false, enumerable: false });
+    } catch (_) {}
+
+    var TERMINAL = '[data-sr-terminal]';
+    var TEXT_INPUT = /^(text|search|email|url|tel|password|number)$/i;
+
+    function editable(node) {
+        var el = node && node.nodeType === 1 ? node : (node && node.parentElement) || null;
+        if (!el || typeof el.closest !== 'function') return false;
+        try {
+            if (el.closest(TERMINAL)) return false;
+            if (el.tagName === 'TEXTAREA') return !el.readOnly && !el.disabled;
+            if (el.tagName === 'INPUT') return TEXT_INPUT.test(el.type || 'text') && !el.readOnly && !el.disabled;
+            var ce = el.closest('[contenteditable]');
+            return !!(ce && ce.isContentEditable);
+        } catch (_) {
+            return false;
+        }
+    }
+
     var blockEvent = function(e) {
         e.preventDefault();
         e.stopImmediatePropagation();
         return false;
     };
+    var blockOutsideFields = function(e) {
+        if (editable(e.target)) return;
+        return blockEvent(e);
+    };
+
     cap(document, 'contextmenu', blockEvent);
     cap(window,   'contextmenu', blockEvent);
     try {
@@ -57,6 +85,7 @@
 
     var injectStyle = function() {
         var h = document.head || document.getElementsByTagName('head')[0] || document.documentElement;
+        if (!h) return;
         if (!document.querySelector('style[data-b="1"]')) {
             h.appendChild(styleEl.cloneNode(true));
         }
@@ -73,10 +102,10 @@
     } catch (_) {}
 
     cap(document, 'dragstart',   blockEvent);
-    cap(document, 'selectstart', blockEvent);
+    cap(document, 'selectstart', blockOutsideFields);
 
     cap(document, 'mousedown', function(e) {
-        if (e.detail > 1) {
+        if (e.detail > 1 && !editable(e.target)) {
             e.preventDefault();
             e.stopImmediatePropagation();
         }
@@ -90,16 +119,16 @@
     });
 
     var blockedCombos = {
-        123: { any: true },    
-        73:  { ctrlShift: true },    
-        74:  { ctrlShift: true },    
-        67:  { ctrlShift: true },   
-        77:  { ctrlShift: true },    
-        69:  { ctrlShift: true },    
-        85:  { ctrl: true },         
-        83:  { ctrl: true },         
-        80:  { ctrl: true },         
-        65:  { ctrlOnly: true }      
+        123: { any: true },
+        73:  { ctrlShift: true, metaAlt: true },
+        74:  { ctrlShift: true, metaAlt: true },
+        67:  { ctrlShift: true, metaAlt: true },
+        77:  { ctrlShift: true },
+        69:  { ctrlShift: true },
+        85:  { ctrl: true, metaAlt: true },
+        83:  { ctrl: true },
+        80:  { ctrl: true },
+        65:  { ctrlOnly: true, field: true }
     };
 
     function handleKeyBlock(e) {
@@ -114,6 +143,8 @@
         if (combo.ctrlShift && ctrl && shift)               shouldBlock = true;
         if (combo.ctrl && ctrl)                              shouldBlock = true;
         if (combo.ctrlOnly && ctrl && !shift)               shouldBlock = true;
+        if (combo.metaAlt && e.metaKey && e.altKey)         shouldBlock = true;
+        if (shouldBlock && combo.field && !combo.any && editable(e.target)) shouldBlock = false;
 
         if (shouldBlock) {
             e.preventDefault();
@@ -150,10 +181,10 @@
             }
         });
 
-        var origCreate = document.createElement.bind(document);
+        var origCreate = document.createElement;
         document.createElement = function(tag) {
-            var el = origCreate(tag);
-            if (tag.toLowerCase() === 'iframe') {
+            var el = origCreate.apply(document, arguments);
+            if (String(tag).toLowerCase() === 'iframe') {
                 setTimeout(function() {
                     try {
                         if (el.contentWindow && el.contentWindow.console) {
@@ -182,15 +213,28 @@
             return native.call(this);
         };
         window.__cloak(Function.prototype.toString);
+        window.__cloak(document.createElement);
         window.__cloak(handleKeyBlock);
         window.__cloak(blockEvent);
+        window.__cloak(blockOutsideFields);
 
-            try { Object.freeze(Function.prototype); } catch (_) {}
+        try { Object.freeze(Function.prototype); } catch (_) {}
     })();
 
     (function() {
         var strikes = 0;
         var STRIKES_NEEDED = 3;
+        var THRESHOLD = 170;
+        var SLACK = 24;
+        var ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5];
+        var SCALES = [1, 1.1, 1.2, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 3, 3.5, 4];
+
+        function near(list, v, tol) {
+            for (var i = 0; i < list.length; i++) {
+                if (Math.abs(list[i] - v) <= tol) return true;
+            }
+            return false;
+        }
 
         function isDesktopPointer() {
             try {
@@ -201,14 +245,30 @@
             return true;
         }
 
+        function zoomExplains(W, H, w, h) {
+            var ratio = window.devicePixelRatio || 1;
+            for (var border = 0; border <= 16; border += 8) {
+                var zoom = (W - border) / w;
+                if (!near(ZOOMS, zoom, 0.02) || !near(SCALES, ratio / zoom, 0.04)) continue;
+                var frame = H - h * zoom;
+                if (frame >= -SLACK && frame <= THRESHOLD) return true;
+            }
+            return false;
+        }
+
+        function panelOpen() {
+            var W = window.outerWidth, H = window.outerHeight;
+            var w = window.innerWidth, h = window.innerHeight;
+            if (!W || !H || !w || !h) return false;
+            var frame = H - h * (W / w);
+            if (frame > THRESHOLD || frame < -SLACK) return true;
+            if (W - w <= THRESHOLD && H - h <= THRESHOLD) return false;
+            return !zoomExplains(W, H, w, h);
+        }
+
         function checkDimensions() {
             if (!isDesktopPointer()) { strikes = 0; return; }
-
-            var threshold = 170;
-            var widthDiff  = window.outerWidth  - window.innerWidth;
-            var heightDiff = window.outerHeight - window.innerHeight;
-
-            if (widthDiff > threshold || heightDiff > threshold) {
+            if (panelOpen()) {
                 strikes++;
                 if (strikes >= STRIKES_NEEDED) { strikes = 0; nuke(); }
             } else {
@@ -222,52 +282,22 @@
             if (performance.now() - t0 > 80) nuke();
         }
 
-        function consoleTrap() {
-            var sentinel = { toString: function() { nuke(); return ''; } };
-            try {
-                Object.defineProperty(sentinel, 'id', {
-                    get: function() { nuke(); }
-                });
-            } catch (_) {}
-            try { console.log('%c', sentinel); } catch (_) {}
-            try { console.dir(sentinel); } catch (_) {}
-        }
-
-        function elementTrap() {
-            var el = document.createElement('div');
-            var accessed = false;
-            Object.defineProperty(el, 'id', {
-                get: function() {
-                    if (!accessed) { accessed = true; nuke(); }
-                    return '';
-                }
-            });
-            try { console.log(el); } catch (_) {}
-        }
-
-        function firebugCheck() {
-            if (window.Firebug && window.Firebug.chrome && window.Firebug.chrome.isInitialized) {
-                nuke();
-            }
-        }
-
         setInterval(checkDimensions, 500);
         setInterval(debuggerTrap, 1500);
-        setInterval(function() { consoleTrap(); elementTrap(); }, 3000);
-        setInterval(firebugCheck, 5000);
 
         checkDimensions();
         debuggerTrap();
     })();
 
     cap(document, 'copy', function(e) {
+        if (editable(e.target)) return;
         e.preventDefault();
         e.stopImmediatePropagation();
         try {
             e.clipboardData.setData('text/plain', '');
         } catch (_) {}
     });
-    cap(document, 'cut', blockEvent);
+    cap(document, 'cut', blockOutsideFields);
 
     setInterval(function() {
         injectStyle();

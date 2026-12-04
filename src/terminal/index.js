@@ -100,9 +100,26 @@ async function powerOn() {
     onState: setState,
     onTitle: setTitle,
     onExit: () => closeTerminalOverlay(),
+    onBell: ringBell,
     minimize: () => minimizeTerminal()
   });
   session.start();
+}
+
+let bellTimer = 0;
+const bells = [];
+function ringBell() {
+  const box = overlayEl && overlayEl.querySelector('.terminal');
+  if (!box || document.hidden) return;
+  const now = performance.now();
+  while (bells.length && now - bells[0] > 10000) bells.shift();
+  if (bells.length >= 3 || (bells.length && now - bells[bells.length - 1] < 1000)) return;
+  bells.push(now);
+  box.classList.remove('cli-bell');
+  void box.offsetWidth;
+  box.classList.add('cli-bell');
+  clearTimeout(bellTimer);
+  bellTimer = setTimeout(() => box.classList.remove('cli-bell'), 240);
 }
 
 function powerOff() {
@@ -431,7 +448,6 @@ window.openTerminalOverlay = openTerminalOverlay;
 window.closeTerminalOverlay = closeTerminalOverlay;
 window.suspendTerminal = suspendTerminal;
 window.resumeTerminal = resumeTerminal;
-window.isTerminalSuspended = () => !!suspendState;
 window.minimizeTerminal = minimizeTerminal;
 window.restoreTerminal = restoreTerminal;
 window.toggleMaximizeTerminal = toggleMaximizeTerminal;
