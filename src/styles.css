@@ -2552,6 +2552,20 @@ body.light-theme .game-info-sub code        { background: rgba(0, 0, 0, 0.04); b
     color: #b8f1ec;
     text-decoration-color: rgba(184, 241, 236, 0.85);
 }
+.client-logs button.ipc-link {
+    background: none;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    font: inherit;
+    letter-spacing: inherit;
+    line-height: inherit;
+}
+.client-logs .ipc-link:focus-visible {
+    outline: 1px solid currentColor;
+    outline-offset: 2px;
+    border-radius: 2px;
+}
 
 body.light-theme .client-logs .ipc-tag--info     { color: #1d4ed8; }
 body.light-theme .client-logs .ipc-tag--ok       { color: #157a3a; }

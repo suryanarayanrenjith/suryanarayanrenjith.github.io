@@ -2427,8 +2427,113 @@ syncCursorMode();
                 }
               };
           
+              const LINUX_PACKAGES = Object.freeze({
+                deb: Object.freeze({ file: '.deb', fits: 'Ubuntu, Debian, Mint, Pop!_OS, Zorin, elementary' }),
+                rpm: Object.freeze({ file: '.rpm', fits: 'Fedora, RHEL, CentOS Stream, Rocky, Alma, openSUSE' }),
+                appimage: Object.freeze({ file: '.AppImage', fits: 'any other distribution (Arch, NixOS, Gentoo...)' })
+              });
+              const LINUX_FAMILIES = [
+                [/ubuntu|kisak|oibaf/i, 'Ubuntu family', 'deb'],
+                [/linux ?mint/i, 'Linux Mint', 'deb'],
+                [/pop!?_?os|\dpop\d/i, 'Pop!_OS', 'deb'],
+                [/elementary/i, 'elementary OS', 'deb'],
+                [/zorin/i, 'Zorin OS', 'deb'],
+                [/\bkali\b/i, 'Kali Linux', 'deb'],
+                [/debian|\+deb\d+u\d+|~bpo\d+/i, 'Debian', 'deb'],
+                [/fedora|\.fc\d{2}\b/i, 'Fedora', 'rpm'],
+                [/red ?hat|\brhel\b|\.el\d+|centos|rocky|alma ?linux/i, 'RHEL family', 'rpm'],
+                [/opensuse|\bsuse\b/i, 'openSUSE', 'rpm'],
+                [/arch\d|arch ?linux|manjaro|endeavour/i, 'Arch family', 'appimage'],
+                [/nixos|gentoo|void ?linux|slackware/i, 'an independent distro', 'appimage']
+              ];
+              const LINUX_CHOICE_KEY = 'surya.client.linuxPackage';
+              const installCommand = (format, distro, chromeos) => {
+                if (format === 'deb') return chromeos ? 'open it in Files and choose "Install with Linux"' : 'cd ~/Downloads && sudo apt install ./SuryaWebsiteApp.deb';
+                if (format === 'rpm') return distro === 'openSUSE' ? 'cd ~/Downloads && sudo zypper install ./SuryaWebsiteApp.rpm' : 'cd ~/Downloads && sudo dnf install ./SuryaWebsiteApp.rpm';
+                if (format === 'appimage') return 'cd ~/Downloads && chmod +x SuryaWebsiteApp.AppImage && ./SuryaWebsiteApp.AppImage';
+                return '';
+              };
+              let lastInstallCommand = '';
+              const familyOf = (text) => {
+                for (const [pattern, name, format] of LINUX_FAMILIES) {
+                  if (pattern.test(text)) return { name, format };
+                }
+                return null;
+              };
+              const graphicsBuildTag = () => {
+                try {
+                  const canvas = document.createElement('canvas');
+                  canvas.width = 1;
+                  canvas.height = 1;
+                  const gl = canvas.getContext('webgl', { powerPreference: 'low-power' }) || canvas.getContext('experimental-webgl');
+                  if (!gl) return '';
+                  const info = gl.getExtension('WEBGL_debug_renderer_info');
+                  const renderer = String((info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) || gl.getParameter(gl.RENDERER) || '');
+                  const lose = gl.getExtension('WEBGL_lose_context');
+                  if (lose) lose.loseContext();
+                  const match = /Mesa(?: driver)?[-\s]+\d+\.\d+(?:\.\d+)?(.*)$/i.exec(renderer);
+                  return match ? match[1].slice(0, 120) : '';
+                } catch (_) {
+                  return '';
+                }
+              };
+              const fontInstalled = (family) => {
+                try {
+                  const ctx = document.createElement('canvas').getContext('2d');
+                  if (!ctx) return false;
+                  const sample = 'mmmmmmmmmmlli1|WQ@#';
+                  return ['monospace', 'serif'].some((base) => {
+                    ctx.font = '64px ' + base;
+                    const plain = ctx.measureText(sample).width;
+                    ctx.font = '64px "' + family + '", ' + base;
+                    return Math.abs(ctx.measureText(sample).width - plain) > 0.5;
+                  });
+                } catch (_) {
+                  return false;
+                }
+              };
+              const detectLinux = async (ua, chosen, chromeos) => {
+                let arch = '';
+                try {
+                  const uad = navigator.userAgentData;
+                  if (uad && typeof uad.getHighEntropyValues === 'function') {
+                    const hints = await Promise.race([
+                      uad.getHighEntropyValues(['architecture', 'bitness']),
+                      new Promise((r) => setTimeout(() => r(null), 400))
+                    ]);
+                    if (hints && hints.architecture) {
+                      arch = hints.architecture === 'arm' ? (hints.bitness === '32' ? 'arm' : 'arm64') : (hints.bitness === '32' ? 'x86' : 'x64');
+                    }
+                  }
+                } catch (_) {}
+                if (!arch) arch = /aarch64|arm64/i.test(ua) ? 'arm64' : /armv\d|\barm\b/i.test(ua) ? 'arm' : /i[3-6]86/i.test(ua) && !/x86_64/i.test(ua) ? 'x86' : 'x64';
+                if (chosen) {
+                  try { localStorage.setItem(LINUX_CHOICE_KEY, chosen); } catch (_) {}
+                  return { arch, format: chosen, distro: null, how: 'your choice', sure: true };
+                }
+                let saved = null;
+                try { saved = localStorage.getItem(LINUX_CHOICE_KEY); } catch (_) {}
+                if (saved && Object.prototype.hasOwnProperty.call(LINUX_PACKAGES, saved)) {
+                  return { arch, format: saved, distro: null, how: 'your earlier choice on this device', sure: true };
+                }
+                if (chromeos) return { arch, format: 'deb', distro: 'ChromeOS', how: 'its Debian-based Linux environment', sure: true };
+                const platformPart = (/\(([^)]*)\)/.exec(ua) || ['', ''])[1];
+                const fromAgent = familyOf(platformPart);
+                if (fromAgent) return { arch, format: fromAgent.format, distro: fromAgent.name, how: 'the browser build', sure: true };
+                const gecko = /Gecko\/\d/.test(ua) && /Firefox\//.test(ua);
+                if (!gecko) {
+                  const tag = graphicsBuildTag();
+                  const fromDriver = tag ? familyOf(tag) : null;
+                  if (fromDriver) return { arch, format: fromDriver.format, distro: fromDriver.name, how: 'the graphics driver build', sure: true };
+                }
+                if (fontInstalled('Ubuntu') || fontInstalled('Ubuntu Sans')) {
+                  return { arch, format: 'deb', distro: 'Ubuntu family', how: 'installed system fonts', sure: false };
+                }
+                return { arch, format: null, distro: null, how: '', sure: false };
+              };
+
               let __clientDownloadInFlight = false;
-              const downloadInstaller = async (force = false) => {
+              const downloadInstaller = async (force = false, pick = null) => {
                 if (__clientDownloadInFlight) return;
                 __clientDownloadInFlight = true;
 
@@ -2450,7 +2555,7 @@ syncCursorMode();
                   .replace(/>/g, '&gt;')
                   .replace(/"/g, '&quot;');
                 const append = (line) => {
-                  clientLogs.innerHTML += (clientLogs.innerHTML ? '\n' : '') + line;
+                  clientLogs.insertAdjacentHTML('beforeend', (clientLogs.childNodes.length ? '\n' : '') + line);
                   const scroller = clientLogs.parentElement;
                   if (scroller) scroller.scrollTop = scroller.scrollHeight;
                 };
@@ -2460,25 +2565,50 @@ syncCursorMode();
 
                 try {
                   const ua = navigator.userAgent || '';
-                  const isWindowsClient = /windows nt|win64|wow64/i.test(ua);
-                  const isAndroidClient = /android/i.test(ua);
-                  const isMobileClient  = /mobile|tablet|iphone|ipad|ipod/i.test(ua);
-                  const isLinuxClient   = /linux/i.test(ua) && !isAndroidClient && !isWindowsClient && !isMobileClient;
+                  const isWindowsClient  = /windows nt|win64|wow64/i.test(ua);
+                  const isAndroidClient  = /android/i.test(ua);
+                  const isMobileClient   = /mobile|tablet|iphone|ipad|ipod/i.test(ua);
+                  const isChromeOSClient = /\bCrOS\b/.test(ua) && !isAndroidClient;
+                  const isLinuxClient    = (/linux/i.test(ua) || isChromeOSClient) && !isAndroidClient && !isWindowsClient && !isMobileClient;
+                  const chosen = typeof pick === 'string' && Object.prototype.hasOwnProperty.call(LINUX_PACKAGES, pick) ? pick : null;
 
-                  const wantApk      = isAndroidClient || (isMobileClient && !isWindowsClient);
-                  const wantAppImage = isLinuxClient;
-                  const wantExe      = isWindowsClient;
-                  const canDownload  = wantApk || wantAppImage || wantExe;
+                  const wantApk      = !chosen && (isAndroidClient || (isMobileClient && !isWindowsClient));
+                  const wantExe      = !chosen && isWindowsClient;
+                  const canDownload  = wantApk || isLinuxClient || wantExe || !!chosen;
+                  const linux = isLinuxClient || chosen ? await detectLinux(ua, chosen, isChromeOSClient) : null;
 
                   const channel = '0x' + Math.floor(Math.random() * 0xffff)
                     .toString(16).padStart(4, '0').toUpperCase();
                   const arch = isWindowsClient ? 'win-x64'
-                    : isLinuxClient ? 'linux-x64'
+                    : linux ? (isChromeOSClient ? 'chromeos-' : 'linux-') + linux.arch
                     : (isAndroidClient || isMobileClient) ? 'android-arm64'
                     : 'unknown';
 
                   await wait(60);
                   append(`${dim(ts())}  ${tag('info')}  client.detect: arch=${accent(arch)} mobile=${accent(isMobileClient)}`);
+                  if (linux) {
+                    await wait(140);
+                    if (linux.format && linux.sure) {
+                      append(`${dim(ts())}  ${tag('info')}  client.detect: ${linux.distro ? 'distro=' + accent(escLog(linux.distro)) + ' ' : ''}via ${escLog(linux.how)} → ${accent(LINUX_PACKAGES[linux.format].file)}`);
+                    } else {
+                      append(`${dim(ts())}  ${tag('warn')}    client.detect: this browser does not reveal which Linux distribution it runs on`);
+                      await wait(120);
+                      append(`${dim(ts())}  ${tag('hint')}     pick the package for your system:`);
+                      for (const key of Object.keys(LINUX_PACKAGES)) {
+                        const pkg = LINUX_PACKAGES[key];
+                        const guess = linux.format === key ? '  ' + accent('← likely (' + escLog(linux.distro) + ' fonts found)') : '';
+                        append(`${dim(ts())}  ${tag('hint')}       <button type="button" class="ipc-link" data-linux-pkg="${key}">${pkg.file}</button>  ${dim(escLog(pkg.fits))}${guess}`);
+                      }
+                      notify({
+                        type: 'info',
+                        key: 'client:pick',
+                        title: 'Pick your Linux package',
+                        message: 'Browsers do not report the Linux distribution, so choose .deb, .rpm or .AppImage in the log under the button.',
+                        hint: 'The choice is remembered on this device.'
+                      });
+                      return;
+                    }
+                  }
                   await wait(180);
                   append(`${dim(ts())}  ${tag('info')}  client.bridge: opening channel ${accent(channel)}`);
 
@@ -2504,11 +2634,17 @@ syncCursorMode();
                     return;
                   }
 
+                  if (linux && /^arm/.test(linux.arch)) {
+                    await wait(120);
+                    append(`${dim(ts())}  ${tag('warn')}    client.detect: the Linux builds target x86_64; this device reports ${accent(escLog(linux.arch))}`);
+                  }
+
                   await wait(180);
                   append(`${dim(ts())}  ${tag('info')}  release.fetch: querying installer registry...`);
 
                   const params = [];
-                  if (wantApk) params.push('apk=true');
+                  if (linux && linux.format) params.push('format=' + encodeURIComponent(linux.format));
+                  else if (wantApk) params.push('apk=true');
                   if (force)   params.push('force=true');
                   const endpoint = `https://surya-verify.vercel.app/api/installer${params.length ? '?' + params.join('&') : ''}`;
 
@@ -2584,12 +2720,18 @@ syncCursorMode();
                     urlOk = parsedUrl.protocol === 'https:' &&
                       parsedUrl.hostname === 'github.com' &&
                       !parsedUrl.username && !parsedUrl.password &&
+                      !parsedUrl.search && !parsedUrl.hash &&
                       parsedUrl.pathname.indexOf('/suryanarayanrenjith/suryanarayanrenjith.github.io/releases/') === 0 &&
-                      /^SuryaWebsiteApp\.(exe|apk|AppImage)$/.test(fileName);
+                      /^SuryaWebsiteApp\.(exe|apk|deb|rpm|AppImage)$/.test(fileName) &&
+                      parsedUrl.pathname.endsWith('/' + fileName);
                   } catch (_) {}
                   if (!urlOk) {
                     append(`${dim(ts())}  ${tag('error')}   release.resolve: registry returned an invalid download URL`);
                     return;
+                  }
+                  const served = { deb: 'deb', rpm: 'rpm', appimage: 'appimage' }[fileName.slice(fileName.lastIndexOf('.') + 1).toLowerCase()] || null;
+                  if (linux && linux.format && served !== linux.format) {
+                    append(`${dim(ts())}  ${tag('warn')}    release.resolve: asked for ${escLog(LINUX_PACKAGES[linux.format].file)}, the registry served ${accent(escLog(fileName))}`);
                   }
 
                   append(`${dim(ts())}  ${tag('ok')}      release.fetch: ack rtt=${rtt}ms · release=${accent(escLog(body.release || 'latest'))}`);
@@ -2611,12 +2753,19 @@ syncCursorMode();
                   append(`${dim(ts())}  ${tag('redirect')} streaming directly from release CDN — no proxy hop`);
                   await wait(180);
                   append(`${dim(ts())}  ${tag('ok')}      download.handoff: dispatched · ${accent(escLog(fileName))}`);
+                  lastInstallCommand = served ? installCommand(served, linux && linux.distro, isChromeOSClient) : '';
+                  if (served) {
+                    await wait(140);
+                    append(`${dim(ts())}  ${tag('hint')}     install: ${accent(escLog(lastInstallCommand))}${isChromeOSClient && served === 'deb' ? '' : '  <button type="button" class="ipc-link" data-copy-install="1">copy</button>'}`);
+                    const others = Object.keys(LINUX_PACKAGES).filter((key) => key !== served);
+                    append(`${dim(ts())}  ${tag('hint')}     wrong package? ${others.map((key) => `<button type="button" class="ipc-link" data-linux-pkg="${key}">${LINUX_PACKAGES[key].file}</button>`).join(' · ')}`);
+                  }
                   notify({
                     type: 'success',
                     key: 'client:ok',
                     title: 'Download started',
                     message: fileName + ' was handed to your browser’s download manager.',
-                    hint: 'It streams straight from the release CDN.'
+                    hint: served ? 'Install: ' + lastInstallCommand : 'It streams straight from the release CDN.'
                   });
                 } catch (err) {
                   const time = ts();
@@ -2642,6 +2791,22 @@ syncCursorMode();
                 });
                 openTerminalBtn?.addEventListener('click', launchTerminal);
                 downloadClientBtn?.addEventListener('click', () => downloadInstaller(false));
+                document.querySelector('#client-tab .client-logs')?.addEventListener('click', (e) => {
+                  const target = e.target && e.target.closest ? e.target.closest('[data-linux-pkg], [data-copy-install]') : null;
+                  if (!target || !e.isTrusted) return;
+                  e.preventDefault();
+                  if (target.hasAttribute('data-copy-install')) {
+                    if (!lastInstallCommand || !navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') return;
+                    navigator.clipboard.writeText(lastInstallCommand).then(() => {
+                      target.textContent = 'copied';
+                      setTimeout(() => { target.textContent = 'copy'; }, 1600);
+                    }, () => {
+                      notify({ type: 'warn', key: 'client:copy', title: 'Copy blocked', message: 'The browser refused clipboard access for this page.' });
+                    });
+                    return;
+                  }
+                  downloadInstaller(false, target.getAttribute('data-linux-pkg'));
+                });
 
               document.querySelectorAll('.shortcuts-list li').forEach(li => {
                 const action = li.dataset.action;
