@@ -2359,7 +2359,18 @@ body.light-theme .game-preview-tab-icon     { color: rgba(0, 0, 0, 0.55); }
 body.light-theme .game-preview-btn          { color: rgba(0, 0, 0, 0.55); }
 body.light-theme .game-preview-btn:hover    { background: rgba(0, 0, 0, 0.08); color: #000; }
 body.light-theme .game-preview-btn--close:hover { background: rgba(220, 50, 47, 0.9); color: #fff; }
-body.light-theme .game-preview-stage        { background: radial-gradient(ellipse at 50% 110%, rgba(0, 0, 0, 0.06), transparent 55%), linear-gradient(180deg, #1d1d1f 0%, #000 100%); }
+body.light-theme .game-preview-stage        { background: radial-gradient(ellipse at 50% 110%, rgba(0, 0, 0, 0.07), transparent 55%), linear-gradient(180deg, #fdfdfd 0%, #ececee 100%); }
+body.light-theme .game-preview-star         { background: rgba(0, 0, 0, 0.72); box-shadow: 0 0 4px rgba(0, 0, 0, 0.22); }
+body.light-theme .game-preview-asteroid-poly { background: radial-gradient(circle at 32% 30%, #8a8a8f 0%, #3a3a3d 48%, #0f0f10 100%); }
+body.light-theme .game-preview-asteroid::after { border-color: rgba(0, 0, 0, 0.78); box-shadow: 0 0 10px rgba(0, 0, 0, 0.22); }
+body.light-theme .game-preview-bullet       { background: linear-gradient(180deg, rgba(0, 0, 0, 0), #1d1d1f); }
+body.light-theme .game-preview-ship         { filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.22)); }
+body.light-theme .game-preview-ship polygon:first-child { fill: #1d1d1f; stroke: #000; }
+body.light-theme .game-preview-ship circle  { fill: #f5f5f7; }
+body.light-theme .game-preview-ship polygon:last-child { fill: rgba(0, 0, 0, 0.7); }
+body.light-theme .game-preview-hud          { background: rgba(255, 255, 255, 0.78); border-color: rgba(0, 0, 0, 0.12); color: #1d1d1f; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06); }
+body.light-theme .game-preview-hud-label    { color: rgba(0, 0, 0, 0.5); }
+body.light-theme .game-preview-scanline     { background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.025) 60%, rgba(0, 0, 0, 0.05) 95%, transparent); }
 body.light-theme .game-info-sub             { color: var(--s-fg-tertiary); }
 body.light-theme .game-info-sub code        { background: rgba(0, 0, 0, 0.04); border-color: rgba(0, 0, 0, 0.10); color: #1d1d1f; }
 

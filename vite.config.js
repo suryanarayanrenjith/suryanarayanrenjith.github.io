@@ -201,7 +201,8 @@ const RECAPTCHA = ['https://www.google.com/recaptcha/', 'https://www.gstatic.com
 
 const CSP_PAGES = {
     'index.html': {
-        connect: ['https://pages.surya-ops.workers.dev', VERIFY, 'https://uptime.surya-ops.workers.dev', API]
+        connect: ['https://pages.surya-ops.workers.dev', VERIFY, 'https://uptime.surya-ops.workers.dev', API],
+        wasm: true
     },
     '404.html': { connect: [] },
     'policy.html': { connect: [VERIFY] },
@@ -264,7 +265,7 @@ async function speculationRulesHash() {
 function buildCsp(spec, hashes) {
     const connect = ["'self'"].concat(spec.connect || [], GA_CONNECT);
     const scripts = ["'self'", "'unsafe-inline'", "'inline-speculation-rules'"]
-        .concat(hashes, GA, spec.scripts || []);
+        .concat(spec.wasm ? ["'wasm-unsafe-eval'"] : [], hashes, GA, spec.scripts || []);
     return [
         "default-src 'self'",
         `script-src ${scripts.join(' ')}`,

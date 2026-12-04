@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { promises as fs } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { build as esbuild, transform as esbuildTransform } from 'esbuild';
@@ -154,7 +155,7 @@ async function verifyCryptoJs(probePath) {
 }
 
 const FONTS = [
-    { pkg: '@fontsource/jetbrains-mono',  out: 'jetbrains-mono.css',     weights: ['400', '500', '600', '700'], page: 'policy.html' },
+    { pkg: '@fontsource/jetbrains-mono',  out: 'jetbrains-mono.css',     weights: ['400', '500', '600', '700'], page: 'policy.html + terminal/session.js' },
     { pkg: '@fontsource/jetbrains-mono',  out: 'jetbrains-mono-404.css', weights: ['400', '500', '700'],        page: '404.html' },
     { pkg: '@fontsource/orbitron',        out: 'orbitron.css',           weights: ['600', '700', '800'],        page: 'zenith/index.js + modes/controller.js' },
     { pkg: '@fontsource/share-tech-mono', out: 'share-tech-mono.css',    weights: ['400'],                      page: 'zenith/index.js + modes/controller.js' },
@@ -197,6 +198,97 @@ async function buildFonts() {
     }
 
     return { cssBytes, fileBytes, fileCount: needed.size };
+}
+
+const UNKERNEL = {
+    version: '0.3.0-261202-b033dc7',
+    release: 'https://github.com/pithings/unkernel/releases/download/v0.3.0-261202-b033dc7/',
+    source: 'https://github.com/pithings/unkernel/tree/b033dc7',
+    sdk: [
+        ['dist/web.mjs', 'web.mjs', 'aa68156463de6b3194b1372832d2265bd064e8767d5bd80c14e2a57e953d47c7'],
+        ['dist/_chunks/core.mjs', '_chunks/core.mjs', '5d9a5b391998d89c77cd65808dc8c90e96b67d45bfd657e7bd1e6bccbc11a8dc']
+    ],
+    notices: [
+        ['LICENSE', '231f7edcc7352d7734a96eef0b8030f77982678c516876fcb81e25b32d68564c'],
+        ['LICENSE-MIT', 'e2aa219a64c76b5bd06d177c4229a95edfff44a0276af9eb4b4b8e20c613e05e'],
+        ['THIRD-PARTY.md', '3aaf44e8680f98a5c37918f47397b3b68a5ba426b5ccce21a059b04f7cc1dab4']
+    ],
+    assets: [
+        ['unkernel-up.wasm.gz', 3922619, 'b5781ec2d6b6aa2759f7050da0ef58d05e29b0e1fc2d5190fcb75b9883e73a58'],
+        ['alpine.erofs', 4046848, '2826402c876e22d1ac0fa07d9324eb66273234aaaf8e81b8b8521db517e3c395']
+    ]
+};
+
+const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
+
+function assertDigest(label, buf, want) {
+    const got = sha256(buf);
+    if (got !== want) {
+        throw new Error(`${label}: SHA-256 ${got} does not match the pinned ${want}`);
+    }
+}
+
+async function releaseAsset(name, size, digest) {
+    const cacheDir = path.join(NODE_MODS, '.cache', 'unkernel');
+    const cached = path.join(cacheDir, digest);
+    try {
+        const buf = await fs.readFile(cached);
+        if (buf.length === size && sha256(buf) === digest) return { buf, fresh: false };
+    } catch {}
+    const res = await fetch(UNKERNEL.release + name, { redirect: 'follow' });
+    if (!res.ok) throw new Error(`${name}: download failed with HTTP ${res.status}`);
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length !== size) throw new Error(`${name}: ${buf.length} bytes, expected ${size}`);
+    assertDigest(name, buf, digest);
+    await ensureDir(cacheDir);
+    await fs.writeFile(cached, buf);
+    return { buf, fresh: true };
+}
+
+async function buildUnkernel() {
+    const installed = await pkgVersion('unkernel');
+    if (installed !== UNKERNEL.version) {
+        throw new Error(`unkernel ${installed} is installed, the terminal is pinned to ${UNKERNEL.version}`);
+    }
+    let bytes = 0;
+    for (const [rel, out, digest] of UNKERNEL.sdk) {
+        const buf = await fs.readFile(pkgFile('unkernel', rel));
+        assertDigest(`unkernel/${rel}`, buf, digest);
+        bytes += await writeBytes(`unkernel/${out}`, buf);
+    }
+    for (const [rel, digest] of UNKERNEL.notices) {
+        const buf = await fs.readFile(pkgFile('unkernel', rel));
+        assertDigest(`unkernel/${rel}`, buf, digest);
+        bytes += await writeBytes(`unkernel/${rel}`, buf);
+    }
+    let downloaded = 0;
+    for (const [name, size, digest] of UNKERNEL.assets) {
+        const { buf, fresh } = await releaseAsset(name, size, digest);
+        if (fresh) downloaded++;
+        bytes += await writeBytes(`unkernel/${name}`, buf);
+    }
+    const notice = [
+        'The in-page terminal boots unkernel: Linux compiled to WebAssembly, running Alpine Linux.',
+        '',
+        `unkernel ${UNKERNEL.version}`,
+        `  source:  ${UNKERNEL.source}`,
+        '  kernel:  GPL-2.0 (LICENSE), SDK: MIT (LICENSE-MIT), bundled software: THIRD-PARTY.md',
+        `  release: ${UNKERNEL.release}`,
+        ...UNKERNEL.assets.map(([name, size, digest]) => `    ${name.padEnd(20)} ${String(size).padStart(9)}  sha256 ${digest}`),
+        '',
+        'Alpine Linux 3.24.4 userland (alpine.erofs): package sources at https://gitlab.alpinelinux.org/alpine/aports',
+        ''
+    ].join('\n');
+    bytes += await writeText('unkernel/NOTICE.txt', notice);
+    return { bytes, downloaded };
+}
+
+async function writeBytes(destRel, buf) {
+    const destAbs = path.join(VENDOR_DIR, destRel);
+    await ensureDir(path.dirname(destAbs));
+    await fs.writeFile(destAbs, buf);
+    await record(destAbs, buf.length);
+    return buf.length;
 }
 
 async function main() {
@@ -250,6 +342,15 @@ async function main() {
             `  ${green('✓')} ${bold('icons (font-awesome)'.padEnd(22))} ` +
             `${dim(('v' + versions['icons (font-awesome)']).padEnd(12))} ${KB(bytes).padStart(9)} ` +
             `${dim(`— ${icons.count} icons, 0 font files`)}\n`
+        );
+    }
+
+    {
+        const uk = await buildUnkernel();
+        versions.unkernel = UNKERNEL.version;
+        process.stdout.write(
+            `  ${green('✓')} ${bold('unkernel (terminal)'.padEnd(22))} ${dim(('v' + UNKERNEL.version.split('-')[0]).padEnd(12))} ${KB(uk.bytes).padStart(9)} ` +
+            `${dim(`— SDK + kernel + alpine, sha256-pinned${uk.downloaded ? `, ${uk.downloaded} fetched from the release` : ', from cache'}`)}\n`
         );
     }
 
